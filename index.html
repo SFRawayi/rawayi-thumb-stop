@@ -37,6 +37,10 @@
   .input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;outline:none}
   .input:focus{border-color:var(--maroon);box-shadow:0 0 0 3px rgba(119,1,1,.1)}
   textarea.input{min-height:70px;resize:vertical}
+  .pw{position:relative}
+  .pw .input{padding-right:44px}
+  .pw .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;width:34px;height:34px;border-radius:8px;color:var(--muted);display:grid;place-items:center}
+  .pw .eye:hover{background:var(--cream-2);color:var(--ink)}
   .err{color:var(--red);font-size:13px;min-height:18px}
 
   /* auth */
@@ -331,7 +335,7 @@ function toast(msg) {
 const thumbUrl = (id, w = 400) => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + w;
 const isAdmin = () => S.user && S.user.role === 'admin';
 const canAdd = () => S.user && (S.user.role === 'brand_manager' || S.user.role === 'admin');
-const canInf = () => S.user && (S.user.role === 'influencer_manager' || S.user.role === 'admin');
+const canInf = () => S.user && ['influencer_manager', 'brand_manager', 'admin'].includes(S.user.role);
 const isBM = () => S.user && S.user.role === 'brand_manager';
 const canDispatch = () => S.user && (S.user.role === 'dispatch' || S.user.role === 'admin');
 const toDispatch = i => i.status === 'approved' && i.address && i.dispatchStatus !== 'dispatched';
@@ -355,6 +359,19 @@ async function api(action, data = {}, quiet) {
   }
 }
 
+const EYE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 19c-6.5 0-10-7-10-7a18 18 0 0 1 4.1-5.1M9.9 5.2A9.6 9.6 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20"/></svg>';
+function addEyes(root) {
+  (root || document).querySelectorAll('input[type=password]:not([data-eye])').forEach(inp => {
+    inp.dataset.eye = '1';
+    const wrap = document.createElement('div'); wrap.className = 'pw';
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'eye'; b.title = 'Show password'; b.innerHTML = EYE;
+    b.onclick = () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.innerHTML = show ? EYE_OFF : EYE; b.title = show ? 'Hide password' : 'Show password'; inp.focus(); };
+    wrap.appendChild(b);
+  });
+}
+
 /* ---------------- screens ---------------- */
 function show(id) {
   ['setupScreen', 'loginScreen', 'appScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id));
@@ -370,7 +387,7 @@ async function doLogin(e) {
     const out = await api('login', { username: $('lu').value.trim(), password: $('lp').value });
     S.token = out.token; S.user = out.user;
     localStorage.setItem('ts_token', S.token); localStorage.setItem('ts_user', JSON.stringify(S.user));
-    $('lp').value = ''; startApp();
+    $('lp').value = ''; $('lp').type = 'password'; startApp();
   } catch (err) { $('loginErr').textContent = err.message; }
   finally { $('loginBtn').disabled = false; }
 }
@@ -712,13 +729,14 @@ async function openUsers() {
           <div class="field"><label>Username</label><input class="input" id="uUser" autocapitalize="none" required></div></div>
         <div class="row2"><div class="field"><label>Role</label><select class="input" id="uRole">
             <option value="brand_manager">Brand Manager</option><option value="influencer_manager">Influencer Manager</option><option value="dispatch">Dispatch Staff</option><option value="admin">Admin</option></select></div>
-          <div class="field"><label>Password <span id="uPwHint" style="text-transform:none"></span></label><input class="input" id="uPw" type="text" autocomplete="new-password"></div></div>
+          <div class="field"><label>Password <span id="uPwHint" style="text-transform:none"></span></label><input class="input" id="uPw" type="password" autocomplete="new-password"></div></div>
         <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="uActive" checked> Active (can sign in)</label>
         <div class="err" id="uErr"></div>
         <div class="actions"><button class="btn primary">Save user</button>
           <button type="button" class="btn ghost hidden" id="uDel" style="color:var(--red)" onclick="removeUser()">Delete user</button>
           <button type="button" class="btn ghost" onclick="openUsers()">Clear</button></div>
       </form>`;
+    addEyes($('usersModalBody'));
   } catch (e) { $('usersModalBody').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function fillUser(u) {
@@ -745,6 +763,7 @@ function openChangePassword() {
     <div class="field"><label>Current password</label><input class="input" type="password" id="pOld" autocomplete="current-password"></div>
     <div class="field"><label>New password</label><input class="input" type="password" id="pNew" autocomplete="new-password"></div>
     <div class="err" id="pErr"></div><button class="btn primary" id="pBtn">Update password</button>`, true);
+  addEyes($('pwModal'));
   $('pBtn').onclick = async () => {
     try { await api('changePassword', { oldPassword: $('pOld').value, newPassword: $('pNew').value }); toast('Password changed'); closeModal(); }
     catch (e) { $('pErr').textContent = e.message; }
@@ -1058,6 +1077,7 @@ async function delInfluencer(id, btn) {
 }
 
 /* ---------------- boot ---------------- */
+addEyes();
 (function boot() {
   if (!S.api) return show('setupScreen');
   if (S.token && S.user) startApp(); else show('loginScreen');
