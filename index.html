@@ -75,6 +75,17 @@
   .inf a.ig:hover{text-decoration:underline}
   .inf .notes{font-size:13px;color:#3d3a36;white-space:pre-wrap}
   .count{font-size:13px;color:var(--muted);font-weight:500}
+  .filters{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  .filters button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 12px;font-weight:600;font-size:13px;color:var(--muted)}
+  .filters button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .inf.pending{border-color:#f0dcae;box-shadow:0 0 0 2px #fbf0d9}
+  .inf.flash{animation:fl 1.6s ease-out}
+  @keyframes fl{0%{box-shadow:0 0 0 4px var(--maroon)}100%{box-shadow:0 0 0 2px #fbf0d9}}
+  .pill.approved{background:var(--green-bg);color:var(--green)}
+  .pill.rejected{background:var(--red-bg);color:var(--red)}
+  .dot.approved{background:var(--green)}.dot.rejected{background:var(--red)}
+  .nitem .ic.info{background:var(--amber-bg);color:var(--amber)}
+  .nav .nb{background:#e53935;color:#fff;font-size:10px;border-radius:9px;padding:1px 6px;margin-left:5px;vertical-align:1px}
 
   /* alerts */
   .alert{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--radius);margin-bottom:14px;font-weight:500}
@@ -210,7 +221,7 @@
 <section id="appScreen" class="hidden">
   <header class="top">
     <div class="brand">Rawayi<span class="x">×</span>Thumb Stop</div>
-    <nav class="nav"><button id="navCal" class="on" onclick="showView('calendar')">Calendar</button><button id="navInf" onclick="showView('influencers')">Influencers</button></nav>
+    <nav class="nav"><button id="navCal" class="on" onclick="showView('calendar')">Calendar</button><button id="navInf" onclick="showView('influencers')">Influencers<span class="nb hidden" id="infBadge"></span></button></nav>
     <div class="spacer"></div>
     <div class="who"><b id="whoName"></b><span id="whoRole"></span></div>
     <button class="iconbtn" id="bellBtn" title="Notifications" onclick="openNotifications()">
@@ -251,6 +262,9 @@
       <input class="input" id="infSearch" placeholder="Search name or @handle" style="max-width:260px" oninput="renderInfluencers()">
       <button class="btn primary" id="infAddBtn" onclick="editInfluencer()">＋ Add influencer</button>
     </div>
+    <div class="filters" id="infFilters">
+      <button data-f="all" class="on">All</button><button data-f="pending">Waiting for review</button><button data-f="approved">Approved</button><button data-f="rejected">Rejected</button>
+    </div>
     <div class="inf-grid" id="infGrid"></div>
   </main>
 </section>
@@ -275,7 +289,7 @@ const S = {
   token: localStorage.getItem('ts_token') || '',
   user: JSON.parse(localStorage.getItem('ts_user') || 'null'),
   y: new Date().getFullYear(), m: new Date().getMonth(),
-  posts: [], notes: [], checks: [], openDate: null, influencers: [], view: 'calendar'
+  posts: [], notes: [], checks: [], openDate: null, influencers: [], view: 'calendar', infFilter: 'all'
 };
 
 /* ---------------- helpers ---------------- */
@@ -296,6 +310,7 @@ function ago(iso) {
   if (s < 86400) return Math.floor(s / 3600) + ' h ago'; return Math.floor(s / 86400) + ' d ago';
 }
 function toast(msg) {
+  document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), 2800);
 }
@@ -351,12 +366,11 @@ function startApp() {
   $('whoName').textContent = S.user.name || S.user.username;
   $('whoRole').textContent = ROLE_LABEL[S.user.role] || S.user.role;
   $('menuUsers').classList.toggle('hidden', !isAdmin());
-  $('bellBtn').classList.toggle('hidden', !isBM());
   $('infAddBtn').classList.toggle('hidden', !canInf());
   renderGrid(); loadMonth(); loadSide(); loadInfluencers(true);
   showView(S.user.role === 'influencer_manager' ? 'influencers' : 'calendar');
   clearInterval(pollTimer);
-  pollTimer = setInterval(() => { loadMonth(true); loadSide(true); }, 60000);
+  pollTimer = setInterval(() => { loadMonth(true); loadSide(true); loadInfluencers(true); }, 60000);
 }
 
 /* ---------------- data ---------------- */
@@ -371,8 +385,8 @@ async function loadMonth(quiet) {
 }
 async function loadSide(quiet) {
   try {
-    if (isAdmin()) { S.checks = (await api('pendingChecks', {}, quiet)).posts; }
-    else if (isBM()) { S.notes = (await api('notifications', {}, quiet)).notifications; }
+    if (isAdmin()) S.checks = (await api('pendingChecks', {}, quiet)).posts;
+    S.notes = (await api('notifications', {}, quiet)).notifications;
     renderAlerts();
   } catch (e) { if (!quiet) toast(e.message); }
 }
@@ -415,19 +429,26 @@ function chipHtml(p) {
 /* ---------------- alerts strip ---------------- */
 function renderAlerts() {
   let html = '';
+  const unread = S.notes.filter(x => !x.read);
+  const badge = $('bellBadge');
+  badge.textContent = unread.length; badge.classList.toggle('hidden', !unread.length);
   if (isAdmin()) {
     const n = S.checks.length;
-    if (n) html = `<div class="alert amber"><span>⏰</span><span class="grow"><b>${n} creative${n > 1 ? 's' : ''}</b> waiting for your posted / not-posted check (today and earlier).</span>
+    if (n) html += `<div class="alert amber"><span>⏰</span><span class="grow"><b>${n} creative${n > 1 ? 's' : ''}</b> waiting for your posted / not-posted check (today and earlier).</span>
       <button class="btn sm" onclick="openChecks()">Review</button></div>`;
+    const k = S.influencers.filter(i => i.status === 'pending').length;
+    if (k) html += `<div class="alert amber"><span>👤</span><span class="grow"><b>${k} influencer${k > 1 ? 's' : ''}</b> added for your review.</span>
+      <button class="btn sm" onclick="reviewInfluencers()">Review</button></div>`;
   } else if (isBM()) {
-    const unread = S.notes.filter(x => !x.read);
-    const badge = $('bellBadge');
-    badge.textContent = unread.length; badge.classList.toggle('hidden', !unread.length);
-    if (unread.length) html = `<div class="alert red"><span>⚠️</span><span class="grow"><b>${unread.length} post${unread.length > 1 ? 's were' : ' was'} not done.</b> ${esc(unread[0].message)}</span>
+    const post = unread.filter(x => x.type !== 'influencer');
+    if (post.length) html += `<div class="alert red"><span>⚠️</span><span class="grow"><b>${post.length} post${post.length > 1 ? 's were' : ' was'} not done.</b> ${esc(post[0].message)}</span>
       <button class="btn sm" onclick="openNotifications()">View</button></div>`;
   }
   $('alerts').innerHTML = html;
+  const ib = $('infBadge'), k2 = isAdmin() ? S.influencers.filter(i => i.status === 'pending').length : 0;
+  ib.textContent = k2; ib.classList.toggle('hidden', !k2);
 }
+function reviewInfluencers() { setInfFilter('pending'); showView('influencers'); }
 
 /* ---------------- modals ---------------- */
 function modal(id, title, body, small) {
@@ -620,7 +641,7 @@ function renderChecks() {
 function openNotifications() {
   const list = S.notes;
   modal('notifModal', 'Notifications', `<div class="nlist">${list.length ? list.map(n => `
-    <div class="nitem ${n.read ? '' : 'unread'}" onclick="jumpTo('${n.date}')"><div class="ic">!</div>
+    <div class="nitem ${n.read ? '' : 'unread'}" onclick="openNote('${n.id}')"><div class="ic ${n.type === 'influencer' ? 'info' : ''}">${n.type === 'influencer' ? '👤' : '!'}</div>
       <div><div>${esc(n.message)}</div><div class="meta">${ago(n.createdAt)}</div></div></div>`).join('')
     : '<div class="empty">No notifications</div>'}</div>
     ${list.some(n => !n.read) ? '<div class="actions"><button class="btn sm" onclick="markAllRead()">Mark all as read</button></div>' : ''}`, true);
@@ -628,9 +649,20 @@ function openNotifications() {
 async function markAllRead() {
   try { await api('markRead', {}); S.notes.forEach(n => n.read = true); renderAlerts(); openNotifications(); } catch (e) { toast(e.message); }
 }
+function openNote(id) {
+  const n = S.notes.find(x => x.id === id); if (!n) return;
+  if (n.type !== 'influencer') return jumpTo(n.date);
+  if (!n.read) api('markRead', { ids: [n.id] }, true).then(() => { n.read = true; renderAlerts(); });
+  closeModal(); setInfFilter('all'); showView('influencers');
+  loadInfluencers(true).then(() => {
+    const el = document.querySelector(`[data-inf="${n.postId}"]`);
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); }
+    else toast('That influencer was removed');
+  });
+}
 function jumpTo(date) {
   const [y, m] = date.split('-').map(Number);
-  const ids = S.notes.filter(n => n.date === date && !n.read).map(n => n.id);
+  const ids = S.notes.filter(n => n.date === date && !n.read && n.type !== 'influencer').map(n => n.id);
   if (ids.length) api('markRead', { ids }, true).then(() => { S.notes.forEach(n => { if (ids.includes(n.id)) n.read = true; }); renderAlerts(); });
   if (y !== S.y || m - 1 !== S.m) { S.y = y; S.m = m - 1; S.posts = []; renderGrid(); loadMonth().then(() => openDay(date)); return; }
   openDay(date);
@@ -701,26 +733,63 @@ function showView(v) {
   if (v === 'influencers') loadInfluencers();
 }
 async function loadInfluencers(quiet) {
-  try { S.influencers = (await api('listInfluencers', {}, quiet)).influencers; renderInfluencers(); }
+  try { S.influencers = (await api('listInfluencers', {}, quiet)).influencers; renderInfluencers(); renderAlerts(); }
   catch (e) { if (!quiet) toast(e.message); }
 }
 const igLink = h => 'https://www.instagram.com/' + encodeURIComponent(h) + '/';
 function renderInfluencers() {
   const q = ($('infSearch').value || '').trim().toLowerCase().replace(/^@/, '');
-  const list = S.influencers.filter(i => !q || i.name.toLowerCase().includes(q) || i.handle.includes(q));
+  const list = S.influencers.filter(i => (S.infFilter === 'all' || i.status === S.infFilter) && (!q || i.name.toLowerCase().includes(q) || i.handle.includes(q)));
+  document.querySelectorAll('#infFilters button').forEach(b => {
+    const f = b.dataset.f, c = f === 'all' ? S.influencers.length : S.influencers.filter(i => i.status === f).length;
+    b.classList.toggle('on', f === S.infFilter); b.textContent = ({ all: 'All', pending: 'Waiting for review', approved: 'Approved', rejected: 'Rejected' })[f] + ' (' + c + ')';
+  });
   $('infCount').textContent = S.influencers.length ? '· ' + S.influencers.length : '';
   if (!S.influencers.length) {
     $('infGrid').innerHTML = `<div class="empty" style="grid-column:1/-1">No influencers yet.${canInf() ? ' Click <b>Add influencer</b> to add the first one.' : ''}</div>`; return;
   }
   if (!list.length) { $('infGrid').innerHTML = '<div class="empty" style="grid-column:1/-1">No match.</div>'; return; }
-  $('infGrid').innerHTML = list.map(i => `<div class="inf">
+  $('infGrid').innerHTML = list.map(infCard).join('');
+}
+const INF_STATUS = { pending: 'Waiting for review', approved: 'Approved', rejected: 'Rejected' };
+function infCard(i) {
+  const mine = S.user.username === i.addedBy;
+  const canEdit = isAdmin() || (canInf() && (mine || S.user.role === 'influencer_manager'));
+  let review = '';
+  if (isAdmin()) {
+    review = `<div class="checkbox">
+      <b style="font-size:13px">${i.status === 'pending' ? 'Review this influencer' : 'Change review'}</b>
+      <a class="btn sm" href="${igLink(i.handle)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none">Open @${esc(i.handle)} on Instagram ↗</a>
+      <input class="input" id="rn-${i.id}" placeholder="Note for influencer manager (optional)" value="${esc(i.reviewNote)}">
+      <div class="actions" style="padding:0">
+        <button class="btn green sm" onclick="reviewInf('${i.id}','approved')">✓ Approve</button>
+        <button class="btn red sm" onclick="reviewInf('${i.id}','rejected')">✕ Reject</button>
+        ${i.status !== 'pending' ? `<button class="btn sm" onclick="reviewInf('${i.id}','pending')">Reset</button>` : ''}
+      </div></div>`;
+  }
+  return `<div class="inf ${i.status === 'pending' ? 'pending' : ''}" data-inf="${i.id}">
     <div class="top"><div class="avatar">${esc((i.name || '?').trim().charAt(0).toUpperCase())}</div>
-      <div><div class="nm">${esc(i.name)}</div><a class="ig" href="${igLink(i.handle)}" target="_blank" rel="noopener">@${esc(i.handle)} ↗</a></div></div>
+      <div style="flex:1;min-width:0"><div class="nm">${esc(i.name)}</div><a class="ig" href="${igLink(i.handle)}" target="_blank" rel="noopener">@${esc(i.handle)} ↗</a></div></div>
+    <span class="pill ${i.status}"><i class="dot ${i.status}"></i>${INF_STATUS[i.status] || i.status}</span>
     ${i.notes ? `<div class="notes">${esc(i.notes)}</div>` : ''}
-    <div class="meta">Added by ${esc(i.addedBy)} · ${ago(i.createdAt)}</div>
-    ${canInf() ? `<div class="actions"><button class="btn sm" onclick="editInfluencer('${i.id}')">Edit</button>
+    ${i.reviewNote && i.status !== 'pending' ? `<div class="notes"><b>Admin note:</b> ${esc(i.reviewNote)}</div>` : ''}
+    <div class="meta">Added by ${esc(i.addedBy)} · ${ago(i.createdAt)}${i.reviewedBy && i.status !== 'pending' ? ` · ${i.status} by ${esc(i.reviewedBy)}` : ''}</div>
+    ${review}
+    ${canEdit ? `<div class="actions"><button class="btn sm" onclick="editInfluencer('${i.id}')">Edit</button>
       <button class="btn sm ghost" style="color:var(--red)" onclick="delInfluencer('${i.id}', this)">Delete</button></div>` : ''}
-  </div>`).join('');
+  </div>`;
+}
+function setInfFilter(f) { S.infFilter = f; renderInfluencers(); }
+document.addEventListener('click', e => { const b = e.target.closest('#infFilters button'); if (b) setInfFilter(b.dataset.f); });
+async function reviewInf(id, status) {
+  const note = ($('rn-' + id) || {}).value || '';
+  try {
+    const out = await api('reviewInfluencer', { id, status, note });
+    const i = S.influencers.find(x => x.id === id); if (i) Object.assign(i, out.influencer);
+    S.notes.forEach(n => { if (n.type === 'influencer' && n.postId === id) n.read = true; });
+    toast(status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected — influencer manager notified' : 'Reset to waiting');
+    renderInfluencers(); renderAlerts();
+  } catch (e) { toast(e.message); }
 }
 function editInfluencer(id) {
   const i = S.influencers.find(x => x.id === id) || { name: '', handle: '', notes: '' };
@@ -737,7 +806,8 @@ function editInfluencer(id) {
       const out = await api('saveInfluencer', { id: id || '', name: $('iName').value.trim(), handle: $('iHandle').value.trim(), notes: $('iNotes').value.trim() });
       if (id) Object.assign(i, out.influencer); else S.influencers.push(out.influencer);
       S.influencers.sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
-      closeModal(); renderInfluencers(); toast(id ? 'Saved' : 'Influencer added');
+      closeModal(); renderInfluencers(); renderAlerts();
+      toast(id ? 'Saved' : isAdmin() ? 'Influencer added' : 'Influencer added — sent to admin for review');
     } catch (e) { $('iErr').textContent = e.message; $('iBtn').disabled = false; }
   };
 }
