@@ -87,6 +87,14 @@
   .deal{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px;background:var(--cream);color:var(--ink)}
   .deal.paid{background:#efe3f7;color:#5b2a86}
   .seg{display:flex;gap:8px}
+  .ship{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;background:var(--cream-2);display:flex;flex-direction:column;gap:6px;font-size:13px}
+  .ship.todo{border-color:var(--maroon);background:#fbf5f5}
+  .ship b{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+  .ship ul{margin:0;padding-left:18px}
+  .prow{display:grid;grid-template-columns:1fr 96px 64px 34px;gap:6px;margin-bottom:6px;align-items:center}
+  .prow .x{border:0;background:none;color:var(--red);font-size:20px;border-radius:8px;height:38px}
+  .prow .x:hover{background:var(--red-bg)}
+  .phead{display:grid;grid-template-columns:1fr 96px 64px 34px;gap:6px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
   .seg label{flex:1;border:1px solid var(--line);border-radius:9px;padding:10px 12px;display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);font-size:14px}
   .seg label:has(input:checked){border-color:var(--maroon);background:#fbf5f5;color:var(--maroon)}
   .nitem .ic.info{background:var(--amber-bg);color:var(--amber)}
@@ -756,6 +764,54 @@ function renderInfluencers() {
   if (!list.length) { $('infGrid').innerHTML = '<div class="empty" style="grid-column:1/-1">No match.</div>'; return; }
   $('infGrid').innerHTML = list.map(infCard).join('');
 }
+const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
+const prodList = i => { try { return JSON.parse(i.products || '[]'); } catch (e) { return []; } };
+function shipHtml(i) {
+  if (i.status !== 'approved') return '';
+  const prods = prodList(i);
+  if (!i.address) {
+    return canInf() ? `<div class="ship todo"><span>✅ Approved — add the address and products to send.</span>
+      <button class="btn primary sm" style="align-self:flex-start" onclick="editShipping('${i.id}')">Add address & products</button></div>`
+      : `<div class="ship"><span>Waiting for address and products.</span></div>`;
+  }
+  return `<div class="ship"><b>📦 Ship to</b><div style="white-space:pre-wrap">${esc(i.address)}</div>
+    <b>Products</b><ul>${prods.map(p => `<li>${esc(p.name)} — <b style="color:var(--ink);text-transform:none;letter-spacing:0">${esc(p.size)}</b>${p.qty > 1 ? ' × ' + p.qty : ''}</li>`).join('')}</ul>
+    ${canInf() ? `<button class="btn sm" style="align-self:flex-start" onclick="editShipping('${i.id}')">Edit address & products</button>` : ''}</div>`;
+}
+function prodRow(p = {}) {
+  return `<div class="prow"><input class="input pn" placeholder="Product name, e.g. Ocean Mist linen shirt" value="${esc(p.name || '')}">
+    <select class="input ps"><option value="">Size</option>${SIZES.map(z => `<option ${p.size === z ? 'selected' : ''}>${z}</option>`).join('')}</select>
+    <input class="input pq" type="number" min="1" max="99" value="${p.qty || 1}" title="Quantity">
+    <button type="button" class="x" title="Remove" onclick="this.parentElement.remove()">×</button></div>`;
+}
+function editShipping(id) {
+  const i = S.influencers.find(x => x.id === id); if (!i) return;
+  const prods = prodList(i);
+  modal('shipModal', 'Address & products', `
+    <div class="meta" style="margin-bottom:12px">${esc(i.name)} · @${esc(i.handle)}</div>
+    <div class="field"><label>Full address *</label><textarea class="input" id="sAddr" rows="4" placeholder="Name, house / street, area, city, state, pincode, phone">${esc(i.address || '')}</textarea></div>
+    <div class="field"><label>Products to send *</label>
+      <div class="phead"><span>Product</span><span>Size</span><span>Qty</span><span></span></div>
+      <div id="sRows">${(prods.length ? prods : [{}]).map(prodRow).join('')}</div>
+      <button type="button" class="btn sm" style="align-self:flex-start" onclick="$('sRows').insertAdjacentHTML('beforeend', prodRow())">＋ Add another product</button></div>
+    <div class="err" id="sErr"></div>
+    <button class="btn primary" id="sBtn">Save</button>`, true);
+  $('sBtn').onclick = async () => {
+    $('sErr').textContent = '';
+    const products = [...document.querySelectorAll('#sRows .prow')].map(r => ({ name: r.querySelector('.pn').value.trim(), size: r.querySelector('.ps').value, qty: +r.querySelector('.pq').value || 1 })).filter(p => p.name || p.size);
+    const address = $('sAddr').value.trim();
+    if (address.length < 10) { $('sErr').textContent = 'Enter the full address'; return; }
+    if (!products.length) { $('sErr').textContent = 'Add at least one product'; return; }
+    if (products.some(p => !p.name)) { $('sErr').textContent = 'Enter a name for every product'; return; }
+    if (products.some(p => !p.size)) { $('sErr').textContent = 'Choose a size for every product'; return; }
+    $('sBtn').disabled = true;
+    try {
+      const out = await api('saveShipping', { id, address, products });
+      Object.assign(i, out.influencer); closeModal(); renderInfluencers();
+      toast(isAdmin() ? 'Saved' : 'Saved — admin notified to dispatch');
+    } catch (e) { $('sErr').textContent = e.message; $('sBtn').disabled = false; }
+  };
+}
 function dealHtml(i) {
   if (i.collabType === 'paid') return `<span class="deal paid">💰 Paid · ₹${Number(i.amount || 0).toLocaleString('en-IN')}</span>`;
   if (i.collabType === 'barter') return `<span class="deal">🎁 Barter</span>`;
@@ -784,6 +840,7 @@ function infCard(i) {
     ${i.notes ? `<div class="notes">${esc(i.notes)}</div>` : ''}
     ${i.reviewNote && i.status !== 'pending' ? `<div class="notes"><b>Admin note:</b> ${esc(i.reviewNote)}</div>` : ''}
     <div class="meta">Added by ${esc(i.addedBy)} · ${ago(i.createdAt)}${i.reviewedBy && i.status !== 'pending' ? ` · ${i.status} by ${esc(i.reviewedBy)}` : ''}</div>
+    ${shipHtml(i)}
     ${review}
     ${canEdit ? `<div class="actions"><button class="btn sm" onclick="editInfluencer('${i.id}')">Edit</button>
       <button class="btn sm ghost" style="color:var(--red)" onclick="delInfluencer('${i.id}', this)">Delete</button></div>` : ''}
