@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rawayi × Thumb Stop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --maroon:#770101; --maroon-2:#5c0101; --ink:#1D1D1B; --cream:#EFE7DD; --cream-2:#f7f2ec; --white:#fff;
+    --line:#e3d9cc; --muted:#7a7268; --green:#1f7a3f; --green-bg:#e4f3e8; --amber:#a86a00; --amber-bg:#fbf0d9;
+    --red:#b3261e; --red-bg:#fbe5e3; --radius:12px; --shadow:0 8px 30px rgba(29,29,27,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--cream-2);font-size:14px}
+  button{font:inherit;cursor:pointer}
+  input,textarea,select{font:inherit;color:inherit}
+  .hidden{display:none!important}
+  .brand{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;letter-spacing:.3px}
+  .brand .x{color:var(--maroon);margin:0 .25em;font-weight:600}
+
+  /* buttons + inputs */
+  .btn{border:1px solid var(--line);background:var(--white);color:var(--ink);padding:9px 14px;border-radius:9px;font-weight:600;display:inline-flex;align-items:center;gap:6px;transition:.15s}
+  .btn:hover{border-color:var(--ink)}
+  .btn.primary{background:var(--maroon);border-color:var(--maroon);color:#fff}
+  .btn.primary:hover{background:var(--maroon-2)}
+  .btn.green{background:var(--green);border-color:var(--green);color:#fff}
+  .btn.red{background:var(--red);border-color:var(--red);color:#fff}
+  .btn.ghost{background:transparent;border-color:transparent}
+  .btn.ghost:hover{background:rgba(0,0,0,.05)}
+  .btn.sm{padding:6px 10px;font-size:13px}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+  .field label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;outline:none}
+  .input:focus{border-color:var(--maroon);box-shadow:0 0 0 3px rgba(119,1,1,.1)}
+  textarea.input{min-height:70px;resize:vertical}
+  .err{color:var(--red);font-size:13px;min-height:18px}
+
+  /* auth */
+  .auth{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(160deg,var(--cream) 0%,var(--cream-2) 60%)}
+  .auth-card{width:100%;max-width:380px;background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:32px}
+  .auth-card h1{font-size:34px;margin:0 0 4px;text-align:center}
+  .auth-card p.sub{margin:0 0 24px;text-align:center;color:var(--muted)}
+
+  /* top bar */
+  header.top{position:sticky;top:0;z-index:20;background:var(--ink);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 20px}
+  header.top .brand{font-size:24px;color:#fff}
+  header.top .brand .x{color:#e7a1a1}
+  header.top .spacer{flex:1}
+  .who{font-size:13px;color:#d8d2c9;text-align:right;line-height:1.2}
+  .who b{color:#fff;display:block}
+  .iconbtn{position:relative;background:transparent;border:0;color:#fff;width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
+  .iconbtn:hover{background:rgba(255,255,255,.1)}
+  .badge{position:absolute;top:2px;right:2px;background:#e53935;color:#fff;font-size:10px;font-weight:700;min-width:17px;height:17px;border-radius:9px;display:grid;place-items:center;padding:0 4px}
+  .menu{position:absolute;right:16px;top:56px;background:#fff;color:var(--ink);border-radius:12px;box-shadow:var(--shadow);min-width:200px;padding:6px;z-index:30}
+  .menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:8px}
+  .menu button:hover{background:var(--cream-2)}
+
+  main{max-width:1240px;margin:0 auto;padding:20px}
+
+  /* alerts */
+  .alert{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--radius);margin-bottom:14px;font-weight:500}
+  .alert.red{background:var(--red-bg);color:var(--red);border:1px solid #f2c4c0}
+  .alert.amber{background:var(--amber-bg);color:var(--amber);border:1px solid #f0dcae}
+  .alert .grow{flex:1}
+
+  /* calendar */
+  .cal-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .cal-head h2{margin:0;font-size:30px;min-width:220px}
+  .legend{display:flex;gap:14px;margin-left:auto;font-size:12px;color:var(--muted);flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .dot.pending{background:#e0a21a}.dot.posted{background:var(--green)}.dot.not_posted{background:var(--red)}
+  .cal{background:#fff;border-radius:16px;box-shadow:0 2px 10px rgba(29,29,27,.06);overflow:hidden;border:1px solid var(--line)}
+  .dow{display:grid;grid-template-columns:repeat(7,1fr);background:var(--cream);font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+  .dow div{padding:10px 12px}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr)}
+  .day{min-height:128px;border-top:1px solid var(--line);border-left:1px solid var(--line);padding:8px;cursor:pointer;position:relative;transition:background .12s;display:flex;flex-direction:column;gap:5px}
+  .day:nth-child(7n+1){border-left:0}
+  .day:hover{background:var(--cream-2)}
+  .day.other{background:#fbf9f6;color:#b9b0a5}
+  .day .num{font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:space-between}
+  .day.today .num span{background:var(--maroon);color:#fff;border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
+  .day .add{opacity:0;color:var(--maroon);font-size:18px;line-height:1}
+  .day:hover .add{opacity:1}
+  .chip{display:flex;align-items:center;gap:6px;border-radius:7px;padding:3px;background:var(--cream-2);border-left:3px solid #e0a21a;font-size:12px;overflow:hidden}
+  .chip.posted{border-left-color:var(--green);background:var(--green-bg)}
+  .chip.not_posted{border-left-color:var(--red);background:var(--red-bg)}
+  .chip img,.chip .ph{width:28px;height:28px;border-radius:5px;object-fit:cover;flex:none;background:var(--cream);display:grid;place-items:center;font-size:13px}
+  .chip .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .more{font-size:11px;color:var(--muted);font-weight:600;padding-left:4px}
+
+  /* modal */
+  .overlay{position:fixed;inset:0;background:rgba(29,29,27,.55);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
+  .modal{background:#fff;border-radius:16px;width:100%;max-width:760px;box-shadow:var(--shadow);animation:pop .15s ease-out}
+  .modal.small{max-width:440px}
+  @keyframes pop{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+  .modal-h{display:flex;align-items:center;gap:10px;padding:18px 22px;border-bottom:1px solid var(--line)}
+  .modal-h h3{margin:0;font-size:24px;flex:1}
+  .modal-b{padding:20px 22px}
+  .close{border:0;background:none;font-size:26px;line-height:1;color:var(--muted);width:34px;height:34px;border-radius:50%}
+  .close:hover{background:var(--cream-2)}
+
+  .post{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:16px;display:grid;grid-template-columns:260px 1fr}
+  .media{background:var(--ink);display:flex;align-items:center;justify-content:center;min-height:260px}
+  .media img{width:100%;height:100%;max-height:460px;object-fit:contain;display:block}
+  .media iframe{width:100%;height:460px;border:0;background:#000}
+  .media.ig iframe{background:#fff}
+  .post-body{padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+  .post-body h4{margin:0;font-size:16px}
+  .post-body .notes{white-space:pre-wrap;color:#3d3a36}
+  .meta{font-size:12px;color:var(--muted)}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px;align-self:flex-start}
+  .pill.pending{background:var(--amber-bg);color:var(--amber)}
+  .pill.posted{background:var(--green-bg);color:var(--green)}
+  .pill.not_posted{background:var(--red-bg);color:var(--red)}
+  .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:6px}
+  .checkbox{background:var(--cream-2);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+  .empty{text-align:center;color:var(--muted);padding:24px 8px}
+
+  .tabs{display:flex;gap:6px;background:var(--cream-2);padding:4px;border-radius:10px;margin-bottom:12px}
+  .tabs button{flex:1;border:0;background:none;padding:8px;border-radius:7px;font-weight:600;color:var(--muted)}
+  .tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
+  .drop:hover,.drop.over{border-color:var(--maroon);background:#fbf5f5;color:var(--maroon)}
+  .drop img,.drop video{max-width:100%;max-height:220px;border-radius:8px;margin-top:8px}
+  .addbox{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fff}
+  .addbox h4{margin:0 0 12px;font-size:15px}
+
+  /* notifications + lists */
+  .nlist{max-height:60vh;overflow:auto}
+  .nitem{display:flex;gap:10px;padding:12px;border-radius:10px;cursor:pointer}
+  .nitem:hover{background:var(--cream-2)}
+  .nitem.unread{background:#fbf0ef}
+  .nitem .ic{width:32px;height:32px;border-radius:50%;background:var(--red-bg);color:var(--red);display:grid;place-items:center;flex:none;font-weight:700}
+  table.users{width:100%;border-collapse:collapse;margin-bottom:16px}
+  table.users th,table.users td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);font-size:13px}
+  table.users th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:10px;box-shadow:var(--shadow);z-index:90;font-weight:500}
+  .spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;display:inline-block}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .loading{position:fixed;top:64px;right:20px;background:#fff;border-radius:20px;padding:6px 12px;box-shadow:var(--shadow);font-size:12px;display:flex;gap:8px;align-items:center;z-index:25}
+
+  @media (max-width:760px){
+    main{padding:12px}
+    header.top{padding:8px 12px}
+    header.top .brand{font-size:19px}
+    .who{display:none}
+    .cal-head h2{font-size:24px;min-width:0;flex:1}
+    .legend{margin-left:0;width:100%}
+    .day{min-height:72px;padding:5px}
+    .chip .t{display:none}
+    .chip{padding:2px;border-left-width:2px}
+    .chip img,.chip .ph{width:22px;height:22px}
+    .post{grid-template-columns:1fr}
+    .media iframe{height:420px}
+    .row2{grid-template-columns:1fr}
+    .overlay{padding:12px 8px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ API setup screen ============ -->
+<section id="setupScreen" class="auth hidden">
+  <div class="auth-card">
+    <h1 class="brand">Rawayi<span class="x">×</span>Thumb Stop</h1>
+    <p class="sub">One-time setup: paste your Apps Script web app URL.</p>
+    <div class="field"><label>Web app URL</label><input id="apiInput" class="input" placeholder="https://script.google.com/macros/s/.../exec"></div>
+    <div class="err" id="setupErr"></div>
+    <button class="btn primary" style="width:100%;justify-content:center" onclick="saveApi()">Save</button>
+  </div>
+</section>
+
+<!-- ============ Login ============ -->
+<section id="loginScreen" class="auth hidden">
+  <form class="auth-card" onsubmit="doLogin(event)">
+    <h1 class="brand">Rawayi<span class="x">×</span>Thumb Stop</h1>
+    <p class="sub">Content calendar · sign in to continue</p>
+    <div class="field"><label>Username</label><input id="lu" class="input" autocomplete="username" autocapitalize="none" required></div>
+    <div class="field"><label>Password</label><input id="lp" class="input" type="password" autocomplete="current-password" required></div>
+    <div class="err" id="loginErr"></div>
+    <button class="btn primary" id="loginBtn" style="width:100%;justify-content:center">Sign in</button>
+  </form>
+</section>
+
+<!-- ============ App ============ -->
+<section id="appScreen" class="hidden">
+  <header class="top">
+    <div class="brand">Rawayi<span class="x">×</span>Thumb Stop</div>
+    <div class="spacer"></div>
+    <div class="who"><b id="whoName"></b><span id="whoRole"></span></div>
+    <button class="iconbtn" id="bellBtn" title="Notifications" onclick="openNotifications()">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+      <span class="badge hidden" id="bellBadge">0</span>
+    </button>
+    <button class="iconbtn" title="Menu" onclick="toggleMenu(event)">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+    </button>
+    <div class="menu hidden" id="menu">
+      <button id="menuUsers" onclick="openUsers()">👥 Manage users</button>
+      <button onclick="openChangePassword()">🔑 Change password</button>
+      <button onclick="logout()">↩ Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="alerts"></div>
+    <div class="cal-head">
+      <button class="btn sm" onclick="shiftMonth(-1)" title="Previous month">‹</button>
+      <button class="btn sm" onclick="shiftMonth(1)" title="Next month">›</button>
+      <h2 class="brand" id="monthTitle"></h2>
+      <button class="btn sm" onclick="goToday()">Today</button>
+      <div class="legend">
+        <span><i class="dot pending"></i>Waiting for check</span>
+        <span><i class="dot posted"></i>Posted</span>
+        <span><i class="dot not_posted"></i>Not posted</span>
+      </div>
+    </div>
+    <div class="cal">
+      <div class="dow"><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </main>
+</section>
+
+<div id="modalRoot"></div>
+<div class="loading hidden" id="loading"><span class="spin"></span> Syncing…</div>
+
+<script>
+/* ============================================================
+   CONFIG — paste your Apps Script web app URL between the quotes.
+   (Leave it empty and the app will ask for it on first open.)
+   ============================================================ */
+const API_URL = 'https://script.google.com/macros/s/AKfycbz-P-2ZOuk4GaOMCCFbhLC4R7gUTpkU7GgoufJBVEHOQDCdeWadx48lyfmht8iLyAwnDQ/exec';
+
+const MAX_MB = 35;               // Apps Script upload limit (keep videos short)
+const ROLE_LABEL = { admin: 'Admin', brand_manager: 'Brand Manager' };
+const STATUS_LABEL = { pending: 'Waiting for check', posted: 'Posted', not_posted: 'Not posted' };
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+const S = {
+  api: API_URL || localStorage.getItem('ts_api') || '',
+  token: localStorage.getItem('ts_token') || '',
+  user: JSON.parse(localStorage.getItem('ts_user') || 'null'),
+  y: new Date().getFullYear(), m: new Date().getMonth(),
+  posts: [], notes: [], checks: [], openDate: null
+};
+
+/* ---------------- helpers ---------------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const todayStr = () => ymd(new Date());
+const monthKey = () => S.y + '-' + pad(S.m + 1);
+function prettyDate(s, withDay) {
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return (withDay ? dt.toLocaleDateString('en-IN', { weekday: 'long' }) + ', ' : '') + d + ' ' + MONTHS[m - 1] + ' ' + y;
+}
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago'; return Math.floor(s / 86400) + ' d ago';
+}
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2800);
+}
+const thumbUrl = (id, w = 400) => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + w;
+const isAdmin = () => S.user && S.user.role === 'admin';
+const canAdd = () => S.user && (S.user.role === 'brand_manager' || S.user.role === 'admin');
+
+let busy = 0;
+async function api(action, data = {}, quiet) {
+  if (!quiet) { busy++; $('loading').classList.remove('hidden'); }
+  try {
+    const res = await fetch(S.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, token: S.token, ...data }) });
+    const out = await res.json();
+    if (!out.ok && out.error === 'SESSION_EXPIRED') { logout(true); throw new Error('Please sign in again'); }
+    if (!out.ok) throw new Error(out.error || 'Something went wrong');
+    return out;
+  } finally {
+    if (!quiet && --busy <= 0) { busy = 0; $('loading').classList.add('hidden'); }
+  }
+}
+
+/* ---------------- screens ---------------- */
+function show(id) {
+  ['setupScreen', 'loginScreen', 'appScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id));
+}
+function saveApi() {
+  const v = $('apiInput').value.trim();
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(v)) { $('setupErr').textContent = 'That should be a script.google.com …/exec link'; return; }
+  localStorage.setItem('ts_api', v); S.api = v; show('loginScreen');
+}
+async function doLogin(e) {
+  e.preventDefault(); $('loginErr').textContent = ''; $('loginBtn').disabled = true;
+  try {
+    const out = await api('login', { username: $('lu').value.trim(), password: $('lp').value });
+    S.token = out.token; S.user = out.user;
+    localStorage.setItem('ts_token', S.token); localStorage.setItem('ts_user', JSON.stringify(S.user));
+    $('lp').value = ''; startApp();
+  } catch (err) { $('loginErr').textContent = err.message; }
+  finally { $('loginBtn').disabled = false; }
+}
+function logout(expired) {
+  S.token = ''; S.user = null; localStorage.removeItem('ts_token'); localStorage.removeItem('ts_user');
+  closeModal(); $('menu').classList.add('hidden'); show('loginScreen');
+  if (expired) $('loginErr').textContent = 'Your session ended. Please sign in again.';
+}
+
+let pollTimer;
+function startApp() {
+  show('appScreen');
+  $('whoName').textContent = S.user.name || S.user.username;
+  $('whoRole').textContent = ROLE_LABEL[S.user.role] || S.user.role;
+  $('menuUsers').classList.toggle('hidden', !isAdmin());
+  $('bellBtn').classList.toggle('hidden', isAdmin());
+  renderGrid(); loadMonth(); loadSide();
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => { loadMonth(true); loadSide(true); }, 60000);
+}
+
+/* ---------------- data ---------------- */
+async function loadMonth(quiet) {
+  const key = monthKey();
+  try {
+    const out = await api('listPosts', { month: key }, quiet);
+    if (key !== monthKey()) return;
+    S.posts = out.posts; renderGrid();
+    if (S.openDate && $('dayModal')) renderDay(S.openDate);
+  } catch (e) { if (!quiet) toast(e.message); }
+}
+async function loadSide(quiet) {
+  try {
+    if (isAdmin()) { S.checks = (await api('pendingChecks', {}, quiet)).posts; }
+    else { S.notes = (await api('notifications', {}, quiet)).notifications; }
+    renderAlerts();
+  } catch (e) { if (!quiet) toast(e.message); }
+}
+
+/* ---------------- calendar ---------------- */
+function shiftMonth(d) { S.m += d; if (S.m < 0) { S.m = 11; S.y--; } if (S.m > 11) { S.m = 0; S.y++; } S.posts = []; renderGrid(); loadMonth(); }
+function goToday() { const t = new Date(); S.y = t.getFullYear(); S.m = t.getMonth(); S.posts = []; renderGrid(); loadMonth(); }
+
+function renderGrid() {
+  $('monthTitle').textContent = MONTHS[S.m] + ' ' + S.y;
+  const first = new Date(S.y, S.m, 1);
+  const lead = (first.getDay() + 6) % 7;               // Monday first
+  const start = new Date(S.y, S.m, 1 - lead);
+  const daysInMonth = new Date(S.y, S.m + 1, 0).getDate();
+  const cells = Math.ceil((lead + daysInMonth) / 7) * 7;
+  const today = todayStr();
+  const byDate = {};
+  S.posts.forEach(p => (byDate[p.date] = byDate[p.date] || []).push(p));
+  let html = '';
+  for (let i = 0; i < cells; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const key = ymd(d), other = d.getMonth() !== S.m;
+    const list = byDate[key] || [];
+    const shown = list.slice(0, 3);
+    html += `<div class="day ${other ? 'other' : ''} ${key === today ? 'today' : ''}" onclick="openDay('${key}')">
+      <div class="num"><span>${d.getDate()}</span>${canAdd() && !other ? '<i class="add">+</i>' : ''}</div>
+      ${shown.map(chipHtml).join('')}
+      ${list.length > 3 ? `<div class="more">+${list.length - 3} more</div>` : ''}
+    </div>`;
+  }
+  $('grid').innerHTML = html;
+}
+function chipHtml(p) {
+  const tid = p.thumbId || p.fileId;
+  const pic = tid ? `<img loading="lazy" src="${thumbUrl(tid, 120)}" onerror="this.outerHTML='<span class=ph>${p.kind === 'video' ? '▶' : '🖼'}</span>'">`
+                  : `<span class="ph">${p.kind === 'instagram' ? '📷' : '🖼'}</span>`;
+  return `<div class="chip ${p.status}" title="${esc(STATUS_LABEL[p.status])}">${pic}<span class="t">${esc(p.title || (p.kind === 'video' ? 'Video' : p.kind === 'instagram' ? 'Instagram post' : 'Image'))}</span></div>`;
+}
+
+/* ---------------- alerts strip ---------------- */
+function renderAlerts() {
+  let html = '';
+  if (isAdmin()) {
+    const n = S.checks.length;
+    if (n) html = `<div class="alert amber"><span>⏰</span><span class="grow"><b>${n} creative${n > 1 ? 's' : ''}</b> waiting for your posted / not-posted check (today and earlier).</span>
+      <button class="btn sm" onclick="openChecks()">Review</button></div>`;
+  } else {
+    const unread = S.notes.filter(x => !x.read);
+    const badge = $('bellBadge');
+    badge.textContent = unread.length; badge.classList.toggle('hidden', !unread.length);
+    if (unread.length) html = `<div class="alert red"><span>⚠️</span><span class="grow"><b>${unread.length} post${unread.length > 1 ? 's were' : ' was'} not done.</b> ${esc(unread[0].message)}</span>
+      <button class="btn sm" onclick="openNotifications()">View</button></div>`;
+  }
+  $('alerts').innerHTML = html;
+}
+
+/* ---------------- modals ---------------- */
+function modal(id, title, body, small) {
+  $('modalRoot').innerHTML = `<div class="overlay" onclick="if(event.target===this)closeModal()">
+    <div class="modal ${small ? 'small' : ''}" id="${id}"><div class="modal-h"><h3 class="brand">${title}</h3>
+    <button class="close" onclick="closeModal()">×</button></div><div class="modal-b" id="${id}Body">${body}</div></div></div>`;
+}
+function closeModal() { $('modalRoot').innerHTML = ''; S.openDate = null; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+function toggleMenu(e) { e.stopPropagation(); $('menu').classList.toggle('hidden'); }
+document.addEventListener('click', () => $('menu').classList.add('hidden'));
+
+/* ---------------- day view ---------------- */
+function openDay(date) {
+  S.openDate = date;
+  modal('dayModal', prettyDate(date, true), '');
+  renderDay(date);
+}
+function renderDay(date) {
+  const body = $('dayModalBody'); if (!body) return;
+  const list = S.posts.filter(p => p.date === date);
+  const keepForm = $('addForm') && $('addForm').dataset.dirty === '1';
+  if (keepForm) { // don't wipe a half-filled form during background refresh
+    const posts = body.querySelector('#postList'); if (posts) posts.innerHTML = list.length ? list.map(postHtml).join('') : '<div class="empty">Nothing planned for this day yet.</div>';
+    return;
+  }
+  body.innerHTML = `<div id="postList">${list.length ? list.map(postHtml).join('') : '<div class="empty">Nothing planned for this day yet.</div>'}</div>` + (canAdd() ? addFormHtml() : '');
+  if (canAdd()) wireAddForm(date);
+}
+function mediaHtml(p) {
+  if ((p.kind === 'video') && p.fileId)
+    return `<div class="media"><iframe src="https://drive.google.com/file/d/${encodeURIComponent(p.fileId)}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+  if (p.kind === 'image' && p.fileId)
+    return `<div class="media"><a href="https://drive.google.com/file/d/${encodeURIComponent(p.fileId)}/view" target="_blank" rel="noopener"><img src="${thumbUrl(p.fileId, 1200)}" alt=""></a></div>`;
+  if (p.igCode)
+    return `<div class="media ig"><iframe src="https://www.instagram.com/p/${encodeURIComponent(p.igCode)}/embed" scrolling="no"></iframe></div>`;
+  return `<div class="media"><span style="color:#fff">No preview</span></div>`;
+}
+function postHtml(p) {
+  const mine = S.user.username === p.createdBy;
+  const canEdit = isAdmin() || (mine && p.status === 'pending');
+  const links = [];
+  if (p.fileId) links.push(`<a href="https://drive.google.com/file/d/${encodeURIComponent(p.fileId)}/view" target="_blank" rel="noopener">Open file</a>`);
+  if (p.fileId) links.push(`<a href="https://drive.google.com/uc?export=download&id=${encodeURIComponent(p.fileId)}" target="_blank" rel="noopener">Download</a>`);
+  if (p.igUrl) links.push(`<a href="${esc(p.igUrl)}" target="_blank" rel="noopener">Instagram link</a>`);
+  const igNote = p.igUrl && p.kind === 'instagram' ? `<div class="meta">Couldn't save a copy of this Instagram video, so it's shown through Instagram's player.</div>` : '';
+  let check = '';
+  if (isAdmin()) {
+    check = `<div class="checkbox" id="chk-${p.id}">
+      <b style="font-size:13px">${p.status === 'pending' ? 'Was this posted?' : 'Change check'}</b>
+      <input class="input" id="note-${p.id}" placeholder="Note for brand manager (optional)" value="${esc(p.checkNote)}">
+      <div class="actions" style="padding:0">
+        <button class="btn green sm" onclick="setStatus('${p.id}','posted')">✓ Posted</button>
+        <button class="btn red sm" onclick="setStatus('${p.id}','not_posted')">✕ Not posted</button>
+        ${p.status !== 'pending' ? `<button class="btn sm" onclick="setStatus('${p.id}','pending')">Reset</button>` : ''}
+      </div></div>`;
+  }
+  return `<div class="post">${mediaHtml(p)}
+    <div class="post-body">
+      <span class="pill ${p.status}"><i class="dot ${p.status}"></i>${STATUS_LABEL[p.status]}</span>
+      <h4>${esc(p.title || 'Untitled creative')}</h4>
+      ${p.notes ? `<div class="notes">${esc(p.notes)}</div>` : ''}
+      ${p.checkNote && p.status !== 'pending' ? `<div class="notes"><b>Admin note:</b> ${esc(p.checkNote)}</div>` : ''}
+      <div class="meta">Added by ${esc(p.createdBy)} · ${ago(p.createdAt)}${p.checkedBy ? ` · checked by ${esc(p.checkedBy)}` : ''}</div>
+      ${igNote}
+      <div class="meta">${links.join(' · ')}</div>
+      ${check}
+      ${canEdit ? `<div class="actions"><button class="btn sm" onclick="editPost('${p.id}')">Edit</button>
+        <button class="btn sm ghost" style="color:var(--red)" onclick="delPost('${p.id}', this)">Delete</button></div>` : ''}
+    </div></div>`;
+}
+function addFormHtml() {
+  return `<form class="addbox" id="addForm" onsubmit="submitPost(event)">
+    <h4>＋ Add creative for this day</h4>
+    <div class="tabs"><button type="button" class="on" data-tab="file">Upload from computer</button><button type="button" data-tab="ig">Instagram link</button></div>
+    <div id="tabFile"><div class="drop" id="drop">Drop an image or short video here, or <b>click to choose</b><br><small>Up to ${MAX_MB} MB</small><div id="prev"></div></div>
+      <input type="file" id="fileIn" accept="image/*,video/*" class="hidden"></div>
+    <div id="tabIg" class="hidden"><div class="field"><label>Instagram post or reel link</label>
+      <input class="input" id="igIn" placeholder="https://www.instagram.com/reel/…"></div>
+      <div class="meta" style="margin:-4px 0 10px">The video is copied from Instagram and shown on this date.</div></div>
+    <div class="field" style="margin-top:12px"><label>Title / caption</label><input class="input" id="tIn" maxlength="200" placeholder="e.g. Ocean Mist linen shirt reel"></div>
+    <div class="field"><label>Notes (optional)</label><textarea class="input" id="nIn" placeholder="Caption, hashtags, posting time, collab tags…"></textarea></div>
+    <div class="err" id="addErr"></div>
+    <button class="btn primary" id="addBtn">Add to ${esc(prettyDate(S.openDate))}</button>
+  </form>`;
+}
+let pickedFile = null, addTab = 'file';
+function wireAddForm() {
+  pickedFile = null; addTab = 'file';
+  const form = $('addForm');
+  form.addEventListener('input', () => form.dataset.dirty = '1');
+  form.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+    addTab = b.dataset.tab;
+    form.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+    $('tabFile').classList.toggle('hidden', addTab !== 'file'); $('tabIg').classList.toggle('hidden', addTab !== 'ig');
+  });
+  const drop = $('drop'), inp = $('fileIn');
+  drop.onclick = () => inp.click();
+  inp.onchange = () => inp.files[0] && pick(inp.files[0]);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && pick(e.dataTransfer.files[0]); };
+}
+function pick(f) {
+  $('addErr').textContent = '';
+  if (!/^(image|video)\//.test(f.type)) { $('addErr').textContent = 'Please choose an image or a video file'; return; }
+  if (f.size > MAX_MB * 1048576) { $('addErr').textContent = `That file is ${(f.size / 1048576).toFixed(1)} MB — the limit is ${MAX_MB} MB. Please compress it or upload a shorter clip.`; return; }
+  pickedFile = f; $('addForm').dataset.dirty = '1';
+  if (!$('tIn').value) $('tIn').value = f.name.replace(/\.[^.]+$/, '');
+  const url = URL.createObjectURL(f);
+  $('prev').innerHTML = `<div style="margin-top:6px;color:var(--ink)"><b>${esc(f.name)}</b> · ${(f.size / 1048576).toFixed(1)} MB</div>` +
+    (f.type.startsWith('video') ? `<video src="${url}" controls muted></video>` : `<img src="${url}">`);
+}
+const toBase64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+
+async function submitPost(e) {
+  e.preventDefault();
+  const btn = $('addBtn'), err = $('addErr'); err.textContent = '';
+  const data = { date: S.openDate, title: $('tIn').value.trim(), notes: $('nIn').value.trim() };
+  if (addTab === 'file') {
+    if (!pickedFile) { err.textContent = 'Choose an image or video first'; return; }
+    btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Uploading…';
+    data.file = { name: pickedFile.name, mimeType: pickedFile.type, data: await toBase64(pickedFile) };
+  } else {
+    const link = $('igIn').value.trim();
+    if (!/instagram\.com\/(?:[\w.]+\/)?(p|reel|reels|tv)\//.test(link)) { err.textContent = 'Paste an Instagram post or reel link'; return; }
+    btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Getting the video from Instagram…';
+    data.igUrl = link;
+  }
+  try {
+    const out = await api('addPost', data);
+    S.posts.push(out.post);
+    toast(out.post.kind === 'instagram' ? 'Added — shown with Instagram’s player' : 'Creative added');
+    $('addForm').dataset.dirty = '0';
+    renderGrid(); renderDay(S.openDate); loadSide(true);
+  } catch (ex) { err.textContent = ex.message; btn.disabled = false; btn.textContent = 'Try again'; }
+}
+
+async function setStatus(id, status) {
+  const note = ($('note-' + id) || {}).value || '';
+  try {
+    await api('setStatus', { id, status, note });
+    const p = S.posts.find(x => x.id === id) || S.checks.find(x => x.id === id);
+    if (p) { p.status = status; p.checkNote = note; p.checkedBy = status === 'pending' ? '' : S.user.username; }
+    toast(status === 'not_posted' ? 'Marked not posted — brand manager notified' : status === 'posted' ? 'Marked as posted' : 'Reset to waiting');
+    renderGrid(); await loadSide(true);
+    if ($('dayModal')) renderDay(S.openDate); else if ($('checksModal')) renderChecks();
+  } catch (e) { toast(e.message); }
+}
+
+function editPost(id) {
+  const p = S.posts.find(x => x.id === id) || S.checks.find(x => x.id === id); if (!p) return;
+  const date = S.openDate || p.date;
+  modal('editModal', 'Edit creative', `
+    <div class="field"><label>Title / caption</label><input class="input" id="eT" value="${esc(p.title)}"></div>
+    <div class="field"><label>Notes</label><textarea class="input" id="eN">${esc(p.notes)}</textarea></div>
+    <div class="field"><label>Move to date</label><input class="input" type="date" id="eD" value="${p.date}"></div>
+    <div class="err" id="eErr"></div>
+    <div class="actions"><button class="btn primary" id="eBtn">Save</button><button class="btn" id="eBack">Back</button></div>`, true);
+  $('eBack').onclick = () => openDay(date);
+  $('eBtn').onclick = async () => {
+    try {
+      await api('updatePost', { id, title: $('eT').value.trim(), notes: $('eN').value.trim(), date: $('eD').value });
+      Object.assign(p, { title: $('eT').value.trim(), notes: $('eN').value.trim(), date: $('eD').value });
+      toast('Saved'); loadMonth(true); openDay(p.date); renderGrid();
+    } catch (e) { $('eErr').textContent = e.message; }
+  };
+}
+async function delPost(id, btn) {
+  if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Tap again to delete'; setTimeout(() => { btn.dataset.sure = ''; btn.textContent = 'Delete'; }, 3000); return; }
+  try {
+    await api('deletePost', { id }); S.posts = S.posts.filter(x => x.id !== id); renderGrid(); toast('Deleted');
+    if ($('dayModal')) renderDay(S.openDate);
+    await loadSide(true); if ($('checksModal')) renderChecks();
+  }
+  catch (e) { toast(e.message); }
+}
+
+/* ---------------- admin: checks list ---------------- */
+function openChecks() { modal('checksModal', 'Waiting for your check', ''); renderChecks(); }
+function renderChecks() {
+  const b = $('checksModalBody'); if (!b) return;
+  if (!S.checks.length) { b.innerHTML = '<div class="empty">All caught up 🎉</div>'; return; }
+  let html = '', last = '';
+  S.checks.forEach(p => { if (p.date !== last) { html += `<h4 style="margin:6px 0 10px">${prettyDate(p.date, true)}</h4>`; last = p.date; } html += postHtml(p); });
+  b.innerHTML = html;
+}
+
+/* ---------------- brand manager: notifications ---------------- */
+function openNotifications() {
+  const list = S.notes;
+  modal('notifModal', 'Notifications', `<div class="nlist">${list.length ? list.map(n => `
+    <div class="nitem ${n.read ? '' : 'unread'}" onclick="jumpTo('${n.date}')"><div class="ic">!</div>
+      <div><div>${esc(n.message)}</div><div class="meta">${ago(n.createdAt)}</div></div></div>`).join('')
+    : '<div class="empty">No notifications</div>'}</div>
+    ${list.some(n => !n.read) ? '<div class="actions"><button class="btn sm" onclick="markAllRead()">Mark all as read</button></div>' : ''}`, true);
+}
+async function markAllRead() {
+  try { await api('markRead', {}); S.notes.forEach(n => n.read = true); renderAlerts(); openNotifications(); } catch (e) { toast(e.message); }
+}
+function jumpTo(date) {
+  const [y, m] = date.split('-').map(Number);
+  const ids = S.notes.filter(n => n.date === date && !n.read).map(n => n.id);
+  if (ids.length) api('markRead', { ids }, true).then(() => { S.notes.forEach(n => { if (ids.includes(n.id)) n.read = true; }); renderAlerts(); });
+  if (y !== S.y || m - 1 !== S.m) { S.y = y; S.m = m - 1; S.posts = []; renderGrid(); loadMonth().then(() => openDay(date)); return; }
+  openDay(date);
+}
+
+/* ---------------- admin: users ---------------- */
+async function openUsers() {
+  modal('usersModal', 'Users', '<div class="empty"><span class="spin"></span></div>');
+  try {
+    const { users } = await api('listUsers');
+    $('usersModalBody').innerHTML = `
+      <table class="users"><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th></th></tr>
+      ${users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${ROLE_LABEL[u.role] || esc(u.role)}</td>
+        <td>${u.active ? 'Active' : 'Disabled'}</td>
+        <td><button class="btn sm" onclick='fillUser(${JSON.stringify(u).replace(/'/g, "&#39;")})'>Edit</button></td></tr>`).join('')}</table>
+      <form class="addbox" onsubmit="saveUser(event)">
+        <h4 id="uTitle">Add a user</h4>
+        <div class="row2"><div class="field"><label>Name</label><input class="input" id="uName" required></div>
+          <div class="field"><label>Username</label><input class="input" id="uUser" autocapitalize="none" required></div></div>
+        <div class="row2"><div class="field"><label>Role</label><select class="input" id="uRole">
+            <option value="brand_manager">Brand Manager</option><option value="admin">Admin</option></select></div>
+          <div class="field"><label>Password <span id="uPwHint" style="text-transform:none"></span></label><input class="input" id="uPw" type="text" autocomplete="new-password"></div></div>
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="uActive" checked> Active (can sign in)</label>
+        <div class="err" id="uErr"></div>
+        <div class="actions"><button class="btn primary">Save user</button>
+          <button type="button" class="btn ghost hidden" id="uDel" style="color:var(--red)" onclick="removeUser()">Delete user</button>
+          <button type="button" class="btn ghost" onclick="openUsers()">Clear</button></div>
+      </form>`;
+  } catch (e) { $('usersModalBody').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+function fillUser(u) {
+  $('uTitle').textContent = 'Edit ' + u.username; $('uName').value = u.name; $('uUser').value = u.username; $('uUser').readOnly = true;
+  $('uRole').value = u.role; $('uActive').checked = u.active; $('uPw').value = ''; $('uPwHint').textContent = '(leave empty to keep)';
+  $('uDel').classList.toggle('hidden', u.username === S.user.username);
+}
+async function saveUser(e) {
+  e.preventDefault(); $('uErr').textContent = '';
+  try {
+    await api('saveUser', { name: $('uName').value.trim(), username: $('uUser').value.trim(), role: $('uRole').value, password: $('uPw').value, active: $('uActive').checked });
+    toast('User saved'); openUsers();
+  } catch (ex) { $('uErr').textContent = ex.message; }
+}
+async function removeUser() {
+  const btn = $('uDel');
+  if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Tap again to delete'; return; }
+  try { await api('deleteUser', { username: $('uUser').value.trim() }); toast('User deleted'); openUsers(); } catch (e) { $('uErr').textContent = e.message; }
+}
+
+/* ---------------- change password ---------------- */
+function openChangePassword() {
+  modal('pwModal', 'Change password', `
+    <div class="field"><label>Current password</label><input class="input" type="password" id="pOld" autocomplete="current-password"></div>
+    <div class="field"><label>New password</label><input class="input" type="password" id="pNew" autocomplete="new-password"></div>
+    <div class="err" id="pErr"></div><button class="btn primary" id="pBtn">Update password</button>`, true);
+  $('pBtn').onclick = async () => {
+    try { await api('changePassword', { oldPassword: $('pOld').value, newPassword: $('pNew').value }); toast('Password changed'); closeModal(); }
+    catch (e) { $('pErr').textContent = e.message; }
+  };
+}
+
+/* ---------------- boot ---------------- */
+(function boot() {
+  if (!S.api) return show('setupScreen');
+  if (S.token && S.user) startApp(); else show('loginScreen');
+})();
+</script>
+</body>
+</html>
