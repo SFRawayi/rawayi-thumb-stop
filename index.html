@@ -281,7 +281,7 @@
       <button class="btn primary hidden" id="refAddBtn" onclick="addReference()">＋ Add reference</button>
     </div>
     <div class="filters" id="infFilters">
-      <button data-f="new" class="on">New profile</button><button data-f="approved">Approved influencer</button><button data-f="ready">Ready to dispatch</button><button data-f="dispatched">Product dispatched</button><button data-f="done">Video done</button><button data-f="rejected">Rejected profile</button><button data-f="refs" style="margin-left:auto">🎞 Reference videos</button>
+      <button data-f="new" class="on">New profile</button><button data-f="approved">Approved influencer</button><button data-f="ready">Ready to dispatch</button><button data-f="dispatched">Product dispatched</button><button data-f="done">Video done</button><button data-f="complete">Completed</button><button data-f="rejected">Rejected profile</button><button data-f="refs" style="margin-left:auto">🎞 Reference videos</button>
     </div>
     <div class="inf-grid" id="infGrid"></div>
   </main>
@@ -339,8 +339,8 @@ const canInf = () => S.user && ['influencer_manager', 'brand_manager', 'admin'].
 const isBM = () => S.user && S.user.role === 'brand_manager';
 const canDispatch = () => S.user && (S.user.role === 'dispatch' || S.user.role === 'admin');
 const toDispatch = i => i.status === 'approved' && i.address && i.dispatchStatus !== 'dispatched';
-const stageOf = i => i.status === 'rejected' ? 'rejected' : i.status === 'pending' ? 'new' : i.videoLink ? 'done' : i.dispatchStatus === 'dispatched' ? 'dispatched' : i.address ? 'ready' : 'approved';
-const STAGE_LABEL = { new: 'New profile', approved: 'Approved influencer', ready: 'Ready to dispatch', dispatched: 'Product dispatched', done: 'Video done', rejected: 'Rejected profile' };
+const stageOf = i => i.status === 'rejected' ? 'rejected' : i.status === 'pending' ? 'new' : i.videoLink ? (i.adCode ? 'complete' : 'done') : i.dispatchStatus === 'dispatched' ? 'dispatched' : i.address ? 'ready' : 'approved';
+const STAGE_LABEL = { new: 'New profile', approved: 'Approved influencer', ready: 'Ready to dispatch', dispatched: 'Product dispatched', done: 'Video done', complete: 'Completed', rejected: 'Rejected profile' };
 const canRef = () => S.user && ['admin', 'brand_manager', 'influencer_manager'].includes(S.user.role);
 const canVideo = () => S.user && ['brand_manager', 'influencer_manager', 'admin'].includes(S.user.role);
 
@@ -838,12 +838,47 @@ function videoHtml(i) {
     return `<div style="margin-top:6px;padding-top:8px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px">
       <b>🎬 Video</b><a class="btn sm" href="${esc(i.videoLink)}" target="_blank" rel="noopener" style="align-self:flex-start;text-decoration:none">Open video on Google Drive ↗</a>
       <div class="meta">Added by ${esc(i.videoBy)} · ${ago(i.videoAt)}</div>
-      ${canVideo() ? `<button class="btn sm ghost" style="align-self:flex-start" onclick="editVideo('${i.id}')">Change link</button>` : ''}</div>`;
+      ${canVideo() ? `<button class="btn sm ghost" style="align-self:flex-start" onclick="editVideo('${i.id}')">Change video link</button>` : ''}
+      ${adHtml(i)}</div>`;
   }
   if (!canVideo()) return `<div class="meta">🎬 Waiting for the video</div>`;
   return `<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line)">
     <b>🎬 Video</b><input class="input" id="vl-${i.id}" placeholder="Paste the Google Drive link of the video">
     <button class="btn primary sm" style="align-self:flex-start" onclick="saveVideo('${i.id}')">Save video link</button></div>`;
+}
+function adHtml(i) {
+  if (i.adCode) {
+    return `<div style="margin-top:6px;padding-top:8px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px">
+      <b>🔑 Ad code</b><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><code style="background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 8px;word-break:break-all">${esc(i.adCode)}</code>
+      <button class="btn sm ghost" onclick="copyText(${esc(JSON.stringify(i.adCode))})">📋 Copy</button></div>
+      ${canVideo() ? `<button class="btn sm ghost" style="align-self:flex-start" onclick="editAdCode('${i.id}')">Change ad code</button>` : ''}</div>`;
+  }
+  if (!canVideo()) return `<div class="meta">🔑 Waiting for the ad code</div>`;
+  return `<div style="margin-top:6px;padding-top:8px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px">
+    <b>🔑 Ad code</b><input class="input" id="ac-${i.id}" placeholder="Paste the ad code">
+    <button class="btn primary sm" style="align-self:flex-start" onclick="saveAdCode('${i.id}')">Save ad code</button></div>`;
+}
+async function saveAdCode(id, code) {
+  if (code === undefined) code = (($('ac-' + id) || {}).value || '').trim();
+  if (!code) { toast('Enter the ad code'); return; }
+  try {
+    const out = await api('saveAdCode', { id, adCode: code });
+    const i = S.influencers.find(x => x.id === id); if (i) Object.assign(i, out.influencer);
+    toast('Ad code saved — moved to Completed'); setInfFilter('complete'); renderAlerts();
+  } catch (e) { toast(e.message); }
+}
+function editAdCode(id) {
+  const i = S.influencers.find(x => x.id === id); if (!i) return;
+  modal('adModal', 'Change ad code', `<div class="field"><label>Ad code</label><input class="input" id="adEdit" value="${esc(i.adCode)}"></div>
+    <div class="actions"><button class="btn primary" id="adSave">Save</button><button class="btn ghost" id="adClear" style="color:var(--red)">Remove ad code</button></div>`, true);
+  $('adSave').onclick = () => { const c = $('adEdit').value.trim(); if (!c) { toast('Enter the ad code'); return; } closeModal(); saveAdCode(id, c); };
+  $('adClear').onclick = async () => {
+    try { const out = await api('saveAdCode', { id, adCode: '' }); Object.assign(i, out.influencer); closeModal(); setInfFilter('done'); renderAlerts(); toast('Ad code removed — back to Video done'); }
+    catch (e) { toast(e.message); }
+  };
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (e) { prompt('Copy this:', t); }
 }
 async function saveVideo(id, link) {
   if (link === undefined) link = (($('vl-' + id) || {}).value || '').trim();
