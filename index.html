@@ -342,7 +342,7 @@ const toDispatch = i => i.status === 'approved' && i.address && i.dispatchStatus
 const stageOf = i => i.status === 'rejected' ? 'rejected' : i.status === 'pending' ? 'new' : i.videoLink ? 'done' : i.dispatchStatus === 'dispatched' ? 'dispatched' : i.address ? 'ready' : 'approved';
 const STAGE_LABEL = { new: 'New profile', approved: 'Approved influencer', ready: 'Ready to dispatch', dispatched: 'Product dispatched', done: 'Video done', rejected: 'Rejected profile' };
 const canRef = () => S.user && ['admin', 'brand_manager', 'influencer_manager'].includes(S.user.role);
-const canVideo = () => S.user && (S.user.role === 'brand_manager' || S.user.role === 'admin');
+const canVideo = () => S.user && ['brand_manager', 'influencer_manager', 'admin'].includes(S.user.role);
 
 let busy = 0;
 async function api(action, data = {}, quiet) {
