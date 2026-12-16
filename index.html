@@ -84,6 +84,11 @@
   .pill.approved{background:var(--green-bg);color:var(--green)}
   .pill.rejected{background:var(--red-bg);color:var(--red)}
   .dot.approved{background:var(--green)}.dot.rejected{background:var(--red)}
+  .deal{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px;background:var(--cream);color:var(--ink)}
+  .deal.paid{background:#efe3f7;color:#5b2a86}
+  .seg{display:flex;gap:8px}
+  .seg label{flex:1;border:1px solid var(--line);border-radius:9px;padding:10px 12px;display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);font-size:14px}
+  .seg label:has(input:checked){border-color:var(--maroon);background:#fbf5f5;color:var(--maroon)}
   .nitem .ic.info{background:var(--amber-bg);color:var(--amber)}
   .nav .nb{background:#e53935;color:#fff;font-size:10px;border-radius:9px;padding:1px 6px;margin-left:5px;vertical-align:1px}
 
@@ -751,6 +756,11 @@ function renderInfluencers() {
   if (!list.length) { $('infGrid').innerHTML = '<div class="empty" style="grid-column:1/-1">No match.</div>'; return; }
   $('infGrid').innerHTML = list.map(infCard).join('');
 }
+function dealHtml(i) {
+  if (i.collabType === 'paid') return `<span class="deal paid">💰 Paid · ₹${Number(i.amount || 0).toLocaleString('en-IN')}</span>`;
+  if (i.collabType === 'barter') return `<span class="deal">🎁 Barter</span>`;
+  return '';
+}
 const INF_STATUS = { pending: 'Waiting for review', approved: 'Approved', rejected: 'Rejected' };
 function infCard(i) {
   const mine = S.user.username === i.addedBy;
@@ -770,7 +780,7 @@ function infCard(i) {
   return `<div class="inf ${i.status === 'pending' ? 'pending' : ''}" data-inf="${i.id}">
     <div class="top"><div class="avatar">${esc((i.name || '?').trim().charAt(0).toUpperCase())}</div>
       <div style="flex:1;min-width:0"><div class="nm">${esc(i.name)}</div><a class="ig" href="${igLink(i.handle)}" target="_blank" rel="noopener">@${esc(i.handle)} ↗</a></div></div>
-    <span class="pill ${i.status}"><i class="dot ${i.status}"></i>${INF_STATUS[i.status] || i.status}</span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill ${i.status}"><i class="dot ${i.status}"></i>${INF_STATUS[i.status] || i.status}</span>${dealHtml(i)}</div>
     ${i.notes ? `<div class="notes">${esc(i.notes)}</div>` : ''}
     ${i.reviewNote && i.status !== 'pending' ? `<div class="notes"><b>Admin note:</b> ${esc(i.reviewNote)}</div>` : ''}
     <div class="meta">Added by ${esc(i.addedBy)} · ${ago(i.createdAt)}${i.reviewedBy && i.status !== 'pending' ? ` · ${i.status} by ${esc(i.reviewedBy)}` : ''}</div>
@@ -796,14 +806,27 @@ function editInfluencer(id) {
   modal('infModal', id ? 'Edit influencer' : 'Add influencer', `
     <div class="field"><label>Influencer name</label><input class="input" id="iName" maxlength="100" value="${esc(i.name)}" placeholder="e.g. Rakshit Singh"></div>
     <div class="field"><label>Instagram profile</label><input class="input" id="iHandle" value="${i.handle ? '@' + esc(i.handle) : ''}" placeholder="https://www.instagram.com/username or @username"></div>
-    <div class="field"><label>Notes (optional)</label><textarea class="input" id="iNotes" placeholder="Followers, niche, rates, contact…">${esc(i.notes)}</textarea></div>
+    <div class="field"><label>Collaboration type *</label>
+      <div class="seg"><label><input type="radio" name="iType" value="barter" ${i.collabType === 'barter' ? 'checked' : ''}> Barter</label>
+        <label><input type="radio" name="iType" value="paid" ${i.collabType === 'paid' ? 'checked' : ''}> Paid</label></div></div>
+    <div class="field ${i.collabType === 'paid' ? '' : 'hidden'}" id="iAmtWrap"><label>Amount the influencer will charge (₹) *</label>
+      <input class="input" id="iAmt" inputmode="numeric" placeholder="e.g. 5000" value="${esc(i.amount || '')}"></div>
+    <div class="field"><label>Notes (optional)</label><textarea class="input" id="iNotes" placeholder="Followers, niche, contact…">${esc(i.notes)}</textarea></div>
     <div class="err" id="iErr"></div>
-    <button class="btn primary" id="iBtn">${id ? 'Save' : 'Add influencer'}</button>`, true);
+    <button class="btn primary" id="iBtn">${id ? 'Save' : isAdmin() ? 'Add influencer' : 'Submit for review'}</button>`, true);
   $('iName').focus();
+  const typeVal = () => (document.querySelector('input[name="iType"]:checked') || {}).value || '';
+  document.querySelectorAll('input[name="iType"]').forEach(r => r.onchange = () => { $('iAmtWrap').classList.toggle('hidden', typeVal() !== 'paid'); if (typeVal() === 'paid') $('iAmt').focus(); });
   $('iBtn').onclick = async () => {
-    $('iErr').textContent = ''; $('iBtn').disabled = true;
+    $('iErr').textContent = '';
+    const type = typeVal(), amt = $('iAmt').value.replace(/[^0-9.]/g, '');
+    if (!$('iName').value.trim()) { $('iErr').textContent = 'Enter the influencer name'; return; }
+    if (!$('iHandle').value.trim()) { $('iErr').textContent = 'Enter the Instagram profile'; return; }
+    if (!type) { $('iErr').textContent = 'Choose Barter or Paid'; return; }
+    if (type === 'paid' && !(Number(amt) > 0)) { $('iErr').textContent = 'Enter the amount the influencer will charge'; $('iAmt').focus(); return; }
+    $('iBtn').disabled = true;
     try {
-      const out = await api('saveInfluencer', { id: id || '', name: $('iName').value.trim(), handle: $('iHandle').value.trim(), notes: $('iNotes').value.trim() });
+      const out = await api('saveInfluencer', { id: id || '', name: $('iName').value.trim(), handle: $('iHandle').value.trim(), notes: $('iNotes').value.trim(), collabType: type, amount: type === 'paid' ? amt : '' });
       if (id) Object.assign(i, out.influencer); else S.influencers.push(out.influencer);
       S.influencers.sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
       closeModal(); renderInfluencers(); renderAlerts();
