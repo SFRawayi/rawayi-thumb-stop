@@ -95,11 +95,10 @@
   .ship.todo{border-color:var(--maroon);background:#fbf5f5}
   .ship b{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
   .ship ul{margin:0;padding-left:18px}
-  .prow{display:grid;grid-template-columns:1fr 96px 64px 34px;gap:6px;margin-bottom:10px;align-items:center;padding-bottom:10px;border-bottom:1px dashed var(--line)}
-  .prow .pl{grid-column:1 / 4}
+  .prow{display:grid;grid-template-columns:1fr 100px 34px;gap:6px;margin-bottom:8px;align-items:center}
   .prow .x{border:0;background:none;color:var(--red);font-size:20px;border-radius:8px;height:38px}
   .prow .x:hover{background:var(--red-bg)}
-  .phead{display:grid;grid-template-columns:1fr 96px 64px 34px;gap:6px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+  .phead{display:grid;grid-template-columns:1fr 100px 34px;gap:6px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
   .seg label{flex:1;border:1px solid var(--line);border-radius:9px;padding:10px 12px;display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);font-size:14px}
   .seg label:has(input:checked){border-color:var(--maroon);background:#fbf5f5;color:var(--maroon)}
   .nitem .ic.info{background:var(--amber-bg);color:var(--amber)}
@@ -282,7 +281,7 @@
       <button class="btn primary hidden" id="refAddBtn" onclick="addReference()">＋ Add reference</button>
     </div>
     <div class="filters" id="infFilters">
-      <button data-f="new" class="on">New profile</button><button data-f="approved">Approved influencer</button><button data-f="dispatched">Product dispatched</button><button data-f="done">Video done</button><button data-f="rejected">Rejected profile</button><button data-f="refs" style="margin-left:auto">🎞 Reference videos</button>
+      <button data-f="new" class="on">New profile</button><button data-f="approved">Approved influencer</button><button data-f="ready">Ready to dispatch</button><button data-f="dispatched">Product dispatched</button><button data-f="done">Video done</button><button data-f="rejected">Rejected profile</button><button data-f="refs" style="margin-left:auto">🎞 Reference videos</button>
     </div>
     <div class="inf-grid" id="infGrid"></div>
   </main>
@@ -340,8 +339,8 @@ const canInf = () => S.user && ['influencer_manager', 'brand_manager', 'admin'].
 const isBM = () => S.user && S.user.role === 'brand_manager';
 const canDispatch = () => S.user && (S.user.role === 'dispatch' || S.user.role === 'admin');
 const toDispatch = i => i.status === 'approved' && i.address && i.dispatchStatus !== 'dispatched';
-const stageOf = i => i.status === 'rejected' ? 'rejected' : i.status === 'pending' ? 'new' : i.videoLink ? 'done' : i.dispatchStatus === 'dispatched' ? 'dispatched' : 'approved';
-const STAGE_LABEL = { new: 'New profile', approved: 'Approved influencer', dispatched: 'Product dispatched', done: 'Video done', rejected: 'Rejected profile' };
+const stageOf = i => i.status === 'rejected' ? 'rejected' : i.status === 'pending' ? 'new' : i.videoLink ? 'done' : i.dispatchStatus === 'dispatched' ? 'dispatched' : i.address ? 'ready' : 'approved';
+const STAGE_LABEL = { new: 'New profile', approved: 'Approved influencer', ready: 'Ready to dispatch', dispatched: 'Product dispatched', done: 'Video done', rejected: 'Rejected profile' };
 const canRef = () => S.user && ['admin', 'brand_manager', 'influencer_manager'].includes(S.user.role);
 const canVideo = () => S.user && (S.user.role === 'brand_manager' || S.user.role === 'admin');
 
@@ -405,7 +404,7 @@ function startApp() {
   $('whoRole').textContent = ROLE_LABEL[S.user.role] || S.user.role;
   $('menuUsers').classList.toggle('hidden', !isAdmin());
   renderGrid(); loadMonth(); loadSide(); loadInfluencers(true);
-  S.infFilter = ({ dispatch: 'approved', brand_manager: 'dispatched' })[S.user.role] || 'new';
+  S.infFilter = ({ dispatch: 'ready', brand_manager: 'dispatched' })[S.user.role] || 'new';
   showView(S.user.role === 'influencer_manager' || S.user.role === 'dispatch' ? 'influencers' : 'calendar');
   clearInterval(pollTimer);
   pollTimer = setInterval(() => { loadMonth(true); loadSide(true); loadInfluencers(true); }, 60000);
@@ -480,7 +479,7 @@ function renderAlerts() {
   } else if (S.user.role === 'dispatch') {
     const d = S.influencers.filter(toDispatch).length;
     if (d) html += `<div class="alert amber"><span>📦</span><span class="grow"><b>${d} influencer parcel${d > 1 ? 's' : ''}</b> waiting to be dispatched.</span>
-      <button class="btn sm" onclick="setInfFilter('approved'); showView('influencers')">View</button></div>`;
+      <button class="btn sm" onclick="setInfFilter('ready'); showView('influencers')">View</button></div>`;
   } else if (isBM()) {
     const v = S.influencers.filter(i => stageOf(i) === 'dispatched').length;
     if (v) html += `<div class="alert amber"><span>🎬</span><span class="grow"><b>${v} influencer video${v > 1 ? 's' : ''}</b> to add — products already dispatched.</span>
@@ -870,16 +869,14 @@ async function markDispatched(id, undo) {
   try {
     const out = await api('markDispatched', { id, note, undo: !!undo });
     const i = S.influencers.find(x => x.id === id); if (i) Object.assign(i, out.influencer);
-    toast(undo ? 'Dispatch undone' : 'Marked as dispatched — moved to Product dispatched');
-    renderInfluencers(); renderAlerts();
+    toast(undo ? 'Dispatch undone — back to Ready to dispatch' : 'Marked as dispatched — moved to Product dispatched');
+    setInfFilter(undo ? 'ready' : 'dispatched'); renderAlerts();
   } catch (e) { toast(e.message); }
 }
 function prodRow(p = {}) {
-  return `<div class="prow"><input class="input pn" placeholder="Product name, e.g. Ocean Mist linen shirt" value="${esc(p.name || '')}">
+  return `<div class="prow"><input class="input pl" placeholder="Product link, e.g. https://rawayi.com/products/…" value="${esc(p.link || '')}">
     <select class="input ps"><option value="">Size</option>${SIZES.map(z => `<option ${p.size === z ? 'selected' : ''}>${z}</option>`).join('')}</select>
-    <input class="input pq" type="number" min="1" max="99" value="${p.qty || 1}" title="Quantity">
-    <button type="button" class="x" title="Remove" onclick="this.parentElement.remove()">×</button>
-    <input class="input pl" placeholder="Product link, e.g. https://rawayi.com/products/…" value="${esc(p.link || '')}"></div>`;
+    <button type="button" class="x" title="Remove" onclick="this.parentElement.remove()">×</button></div>`;
 }
 function editShipping(id) {
   const i = S.influencers.find(x => x.id === id); if (!i) return;
@@ -889,26 +886,25 @@ function editShipping(id) {
     <div class="field"><label>Full address *</label><textarea class="input" id="sAddr" rows="4" placeholder="Name, house / street, area, city, state, pincode">${esc(i.address || '')}</textarea></div>
     <div class="field"><label>Phone number *</label><input class="input" id="sPhone" type="tel" inputmode="tel" placeholder="e.g. 98765 43210" value="${esc(i.phone || '')}"></div>
     <div class="field"><label>Products to send *</label>
-      <div class="phead"><span>Product & link</span><span>Size</span><span>Qty</span><span></span></div>
+      <div class="phead"><span>Product link</span><span>Size</span><span></span></div>
       <div id="sRows">${(prods.length ? prods : [{}]).map(prodRow).join('')}</div>
       <button type="button" class="btn sm" style="align-self:flex-start" onclick="$('sRows').insertAdjacentHTML('beforeend', prodRow())">＋ Add another product</button></div>
     <div class="err" id="sErr"></div>
     <button class="btn primary" id="sBtn">Save</button>`, true);
   $('sBtn').onclick = async () => {
     $('sErr').textContent = '';
-    const products = [...document.querySelectorAll('#sRows .prow')].map(r => ({ name: r.querySelector('.pn').value.trim(), size: r.querySelector('.ps').value, qty: +r.querySelector('.pq').value || 1, link: r.querySelector('.pl').value.trim() })).filter(p => p.name || p.size || p.link);
+    const products = [...document.querySelectorAll('#sRows .prow')].map(r => ({ size: r.querySelector('.ps').value, link: r.querySelector('.pl').value.trim() })).filter(p => p.size || p.link);
     const address = $('sAddr').value.trim(), phone = $('sPhone').value.trim();
     if (address.length < 10) { $('sErr').textContent = 'Enter the full address'; return; }
     if (phone.replace(/\D/g, '').length < 10) { $('sErr').textContent = 'Enter a valid phone number'; $('sPhone').focus(); return; }
     if (!products.length) { $('sErr').textContent = 'Add at least one product'; return; }
-    if (products.some(p => !p.name)) { $('sErr').textContent = 'Enter a name for every product'; return; }
-    if (products.some(p => !p.size)) { $('sErr').textContent = 'Choose a size for every product'; return; }
     if (products.some(p => !/^https?:\/\/\S+$/.test(p.link))) { $('sErr').textContent = 'Add the product link for every product'; return; }
+    if (products.some(p => !p.size)) { $('sErr').textContent = 'Choose a size for every product'; return; }
     $('sBtn').disabled = true;
     try {
       const out = await api('saveShipping', { id, address, phone, products });
-      Object.assign(i, out.influencer); closeModal(); renderInfluencers();
-      toast('Saved — dispatch staff notified');
+      Object.assign(i, out.influencer); closeModal(); setInfFilter('ready'); renderAlerts();
+      toast('Saved — moved to Ready to dispatch, staff notified');
     } catch (e) { $('sErr').textContent = e.message; $('sBtn').disabled = false; }
   };
 }
