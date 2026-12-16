@@ -274,9 +274,10 @@
       <h2 class="brand">Influencers <span class="count" id="infCount"></span></h2>
       <input class="input" id="infSearch" placeholder="Search name or @handle" style="max-width:260px" oninput="renderInfluencers()">
       <button class="btn primary" id="infAddBtn" onclick="editInfluencer()">＋ Add influencer</button>
+      <button class="btn primary hidden" id="refAddBtn" onclick="addReference()">＋ Add reference</button>
     </div>
     <div class="filters" id="infFilters">
-      <button data-f="new" class="on">New profile</button><button data-f="approved">Approved influencer</button><button data-f="dispatched">Product dispatched</button><button data-f="done">Video done</button><button data-f="rejected">Rejected profile</button>
+      <button data-f="new" class="on">New profile</button><button data-f="approved">Approved influencer</button><button data-f="dispatched">Product dispatched</button><button data-f="done">Video done</button><button data-f="rejected">Rejected profile</button><button data-f="refs" style="margin-left:auto">🎞 Reference videos</button>
     </div>
     <div class="inf-grid" id="infGrid"></div>
   </main>
@@ -302,7 +303,7 @@ const S = {
   token: localStorage.getItem('ts_token') || '',
   user: JSON.parse(localStorage.getItem('ts_user') || 'null'),
   y: new Date().getFullYear(), m: new Date().getMonth(),
-  posts: [], notes: [], checks: [], openDate: null, influencers: [], view: 'calendar', infFilter: 'new'
+  posts: [], notes: [], checks: [], openDate: null, influencers: [], references: [], view: 'calendar', infFilter: 'new'
 };
 
 /* ---------------- helpers ---------------- */
@@ -336,6 +337,7 @@ const canDispatch = () => S.user && (S.user.role === 'dispatch' || S.user.role =
 const toDispatch = i => i.status === 'approved' && i.address && i.dispatchStatus !== 'dispatched';
 const stageOf = i => i.status === 'rejected' ? 'rejected' : i.status === 'pending' ? 'new' : i.videoLink ? 'done' : i.dispatchStatus === 'dispatched' ? 'dispatched' : 'approved';
 const STAGE_LABEL = { new: 'New profile', approved: 'Approved influencer', dispatched: 'Product dispatched', done: 'Video done', rejected: 'Rejected profile' };
+const canRef = () => S.user && ['admin', 'brand_manager', 'influencer_manager'].includes(S.user.role);
 const canVideo = () => S.user && (S.user.role === 'brand_manager' || S.user.role === 'admin');
 
 let busy = 0;
@@ -384,7 +386,6 @@ function startApp() {
   $('whoName').textContent = S.user.name || S.user.username;
   $('whoRole').textContent = ROLE_LABEL[S.user.role] || S.user.role;
   $('menuUsers').classList.toggle('hidden', !isAdmin());
-  $('infAddBtn').classList.toggle('hidden', !canInf());
   renderGrid(); loadMonth(); loadSide(); loadInfluencers(true);
   S.infFilter = ({ dispatch: 'approved', brand_manager: 'dispatched' })[S.user.role] || 'new';
   showView(S.user.role === 'influencer_manager' || S.user.role === 'dispatch' ? 'influencers' : 'calendar');
@@ -757,7 +758,7 @@ function showView(v) {
   $('infView').classList.toggle('hidden', v !== 'influencers');
   $('navCal').classList.toggle('on', v === 'calendar');
   $('navInf').classList.toggle('on', v === 'influencers');
-  if (v === 'influencers') loadInfluencers();
+  if (v === 'influencers') { loadInfluencers(); loadReferences(true); }
 }
 async function loadInfluencers(quiet) {
   try { S.influencers = (await api('listInfluencers', {}, quiet)).influencers; renderInfluencers(); renderAlerts(); }
@@ -765,13 +766,19 @@ async function loadInfluencers(quiet) {
 }
 const igLink = h => 'https://www.instagram.com/' + encodeURIComponent(h) + '/';
 function renderInfluencers() {
+  const onRefs = S.infFilter === 'refs';
+  $('infAddBtn').classList.toggle('hidden', onRefs || !canInf());
+  $('refAddBtn').classList.toggle('hidden', !onRefs || !canRef());
+  $('infSearch').placeholder = onRefs ? 'Search title or note' : 'Search name or @handle';
   const q = ($('infSearch').value || '').trim().toLowerCase().replace(/^@/, '');
   const fOk = (i, f) => stageOf(i) === f;
   const list = S.influencers.filter(i => fOk(i, S.infFilter) && (!q || i.name.toLowerCase().includes(q) || i.handle.includes(q)));
   document.querySelectorAll('#infFilters button').forEach(b => {
-    const f = b.dataset.f, c = S.influencers.filter(i => fOk(i, f)).length;
-    b.classList.toggle('on', f === S.infFilter); b.textContent = STAGE_LABEL[f] + ' (' + c + ')';
+    const f = b.dataset.f;
+    b.classList.toggle('on', f === S.infFilter);
+    b.textContent = f === 'refs' ? '🎞 Reference videos (' + S.references.length + ')' : STAGE_LABEL[f] + ' (' + S.influencers.filter(i => fOk(i, f)).length + ')';
   });
+  if (onRefs) return renderReferences(q);
   $('infCount').textContent = S.influencers.length ? '· ' + S.influencers.length : '';
   if (!S.influencers.length) {
     $('infGrid').innerHTML = `<div class="empty" style="grid-column:1/-1">No influencers yet.${canInf() ? ' Click <b>Add influencer</b> to add the first one.' : ''}</div>`; return;
@@ -915,6 +922,91 @@ function infCard(i) {
   </div>`;
 }
 function setInfFilter(f) { S.infFilter = f; renderInfluencers(); }
+
+/* ---------------- reference videos ---------------- */
+async function loadReferences(quiet) {
+  try { S.references = (await api('listReferences', {}, quiet)).references; renderInfluencers(); }
+  catch (e) { if (!quiet) toast(e.message); }
+}
+const driveId = u => { const m = String(u || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/); return m ? m[1] : ''; };
+function refShareLink(r) { return r.kind === 'file' ? 'https://drive.google.com/file/d/' + r.fileId + '/view' : r.link; }
+function renderReferences(q) {
+  const list = S.references.filter(r => !q || (r.title + ' ' + r.note).toLowerCase().includes(q));
+  if (!list.length) {
+    $('infGrid').innerHTML = `<div class="empty" style="grid-column:1/-1">${q ? 'No match.' : 'No reference videos yet.' + (canRef() ? ' Click <b>Add reference</b> to add one.' : '')}</div>`; return;
+  }
+  $('infGrid').innerHTML = list.map(r => {
+    const did = r.kind === 'file' ? r.fileId : driveId(r.link);
+    const isAds = /facebook\.com\/ads\/library/i.test(r.link || '');
+    const media = did ? `<div class="media" style="min-height:0;border-radius:10px;overflow:hidden"><iframe src="https://drive.google.com/file/d/${encodeURIComponent(did)}/preview" style="height:300px" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`
+      : `<a class="btn" href="${esc(r.link)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none;padding:22px">${isAds ? '📚 Open in Meta Ads Library ↗' : '🔗 Open reference link ↗'}</a>`;
+    const mine = S.user.username === r.addedBy;
+    return `<div class="inf">
+      ${media}
+      ${r.title ? `<div class="nm">${esc(r.title)}</div>` : ''}
+      ${r.note ? `<div class="notes">${esc(r.note)}</div>` : ''}
+      <div class="meta">Added by ${esc(r.addedBy)} · ${ago(r.createdAt)}</div>
+      <div class="actions"><button class="btn sm" onclick="copyRef('${r.id}')">📋 Copy link to send</button>
+        ${isAdmin() || mine ? `<button class="btn sm ghost" style="color:var(--red)" onclick="delReference('${r.id}', this)">Delete</button>` : ''}</div>
+    </div>`;
+  }).join('');
+}
+async function copyRef(id) {
+  const r = S.references.find(x => x.id === id); if (!r) return;
+  const text = (r.title ? r.title + '\n' : '') + (r.note ? r.note + '\n' : '') + refShareLink(r);
+  try { await navigator.clipboard.writeText(text); toast('Copied — paste it to the influencer'); }
+  catch (e) { prompt('Copy this:', text); }
+}
+function addReference() {
+  modal('refModal', 'Add reference video', `
+    <div class="tabs"><button type="button" class="on" data-t="file">Upload video</button><button type="button" data-t="link">Paste link</button></div>
+    <div id="rFile"><div class="drop" id="rDrop">Drop a video or image here, or <b>click to choose</b><br><small>Up to ${MAX_MB} MB</small><div id="rPrev"></div></div>
+      <input type="file" id="rIn" accept="video/*,image/*" class="hidden"></div>
+    <div id="rLink" class="hidden"><div class="field"><label>Google Drive or Ads Library link</label>
+      <input class="input" id="rUrl" placeholder="https://drive.google.com/… or https://www.facebook.com/ads/library/…"></div></div>
+    <div class="field" style="margin-top:12px"><label>Title (optional)</label><input class="input" id="rTitle" maxlength="150" placeholder="e.g. Linen shirt try-on, Snitch style"></div>
+    <div class="field"><label>Note</label><textarea class="input" id="rNote" placeholder="What the influencer should copy: hook, angles, music, length…"></textarea></div>
+    <div class="err" id="rErr"></div>
+    <button class="btn primary" id="rBtn">Add reference</button>`, true);
+  let tab = 'file', file = null;
+  document.querySelectorAll('#refModal .tabs button').forEach(b => b.onclick = () => {
+    tab = b.dataset.t; document.querySelectorAll('#refModal .tabs button').forEach(x => x.classList.toggle('on', x === b));
+    $('rFile').classList.toggle('hidden', tab !== 'file'); $('rLink').classList.toggle('hidden', tab !== 'link');
+  });
+  const pickF = f => {
+    $('rErr').textContent = '';
+    if (!/^(video|image)\//.test(f.type)) { $('rErr').textContent = 'Choose a video or image file'; return; }
+    if (f.size > MAX_MB * 1048576) { $('rErr').textContent = `That file is ${(f.size / 1048576).toFixed(1)} MB — the limit is ${MAX_MB} MB. Upload it to Google Drive and paste the link instead.`; return; }
+    file = f; if (!$('rTitle').value) $('rTitle').value = f.name.replace(/\.[^.]+$/, '');
+    const u = URL.createObjectURL(f);
+    $('rPrev').innerHTML = `<div style="margin-top:6px;color:var(--ink)"><b>${esc(f.name)}</b> · ${(f.size / 1048576).toFixed(1)} MB</div>` + (f.type.startsWith('video') ? `<video src="${u}" controls muted></video>` : `<img src="${u}">`);
+  };
+  $('rDrop').onclick = () => $('rIn').click();
+  $('rIn').onchange = () => $('rIn').files[0] && pickF($('rIn').files[0]);
+  $('rDrop').ondragover = e => { e.preventDefault(); $('rDrop').classList.add('over'); };
+  $('rDrop').ondragleave = () => $('rDrop').classList.remove('over');
+  $('rDrop').ondrop = e => { e.preventDefault(); $('rDrop').classList.remove('over'); e.dataTransfer.files[0] && pickF(e.dataTransfer.files[0]); };
+  $('rBtn').onclick = async () => {
+    $('rErr').textContent = '';
+    const data = { title: $('rTitle').value.trim(), note: $('rNote').value.trim() };
+    if (tab === 'file') {
+      if (!file) { $('rErr').textContent = 'Choose a video first'; return; }
+      $('rBtn').disabled = true; $('rBtn').innerHTML = '<span class="spin"></span> Uploading…';
+      data.file = { name: file.name, mimeType: file.type, data: await toBase64(file) };
+    } else {
+      const u = $('rUrl').value.trim();
+      if (!/^https?:\/\/\S+$/.test(u)) { $('rErr').textContent = 'Paste a valid link'; return; }
+      data.link = u; $('rBtn').disabled = true;
+    }
+    try { const out = await api('addReference', data); S.references.unshift(out.reference); closeModal(); renderInfluencers(); toast('Reference added'); }
+    catch (e) { $('rErr').textContent = e.message; $('rBtn').disabled = false; $('rBtn').textContent = 'Try again'; }
+  };
+}
+async function delReference(id, btn) {
+  if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Tap again to delete'; setTimeout(() => { btn.dataset.sure = ''; btn.textContent = 'Delete'; }, 3000); return; }
+  try { await api('deleteReference', { id }); S.references = S.references.filter(x => x.id !== id); renderInfluencers(); toast('Deleted'); }
+  catch (e) { toast(e.message); }
+}
 document.addEventListener('click', e => { const b = e.target.closest('#infFilters button'); if (b) setInfFilter(b.dataset.f); });
 async function reviewInf(id, status) {
   const note = ($('rn-' + id) || {}).value || '';
