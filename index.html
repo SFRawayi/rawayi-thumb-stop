@@ -276,7 +276,7 @@
       <button class="btn primary" id="infAddBtn" onclick="editInfluencer()">＋ Add influencer</button>
     </div>
     <div class="filters" id="infFilters">
-      <button data-f="all" class="on">All</button><button data-f="pending">Waiting for review</button><button data-f="approved">Approved</button><button data-f="rejected">Rejected</button><button data-f="dispatch">To dispatch</button><button data-f="dispatched">Dispatched</button>
+      <button data-f="new" class="on">New profile</button><button data-f="approved">Approved influencer</button><button data-f="dispatched">Product dispatched</button><button data-f="done">Video done</button><button data-f="rejected">Rejected profile</button>
     </div>
     <div class="inf-grid" id="infGrid"></div>
   </main>
@@ -302,7 +302,7 @@ const S = {
   token: localStorage.getItem('ts_token') || '',
   user: JSON.parse(localStorage.getItem('ts_user') || 'null'),
   y: new Date().getFullYear(), m: new Date().getMonth(),
-  posts: [], notes: [], checks: [], openDate: null, influencers: [], view: 'calendar', infFilter: 'all'
+  posts: [], notes: [], checks: [], openDate: null, influencers: [], view: 'calendar', infFilter: 'new'
 };
 
 /* ---------------- helpers ---------------- */
@@ -334,6 +334,9 @@ const canInf = () => S.user && (S.user.role === 'influencer_manager' || S.user.r
 const isBM = () => S.user && S.user.role === 'brand_manager';
 const canDispatch = () => S.user && (S.user.role === 'dispatch' || S.user.role === 'admin');
 const toDispatch = i => i.status === 'approved' && i.address && i.dispatchStatus !== 'dispatched';
+const stageOf = i => i.status === 'rejected' ? 'rejected' : i.status === 'pending' ? 'new' : i.videoLink ? 'done' : i.dispatchStatus === 'dispatched' ? 'dispatched' : 'approved';
+const STAGE_LABEL = { new: 'New profile', approved: 'Approved influencer', dispatched: 'Product dispatched', done: 'Video done', rejected: 'Rejected profile' };
+const canVideo = () => S.user && (S.user.role === 'brand_manager' || S.user.role === 'admin');
 
 let busy = 0;
 async function api(action, data = {}, quiet) {
@@ -383,7 +386,7 @@ function startApp() {
   $('menuUsers').classList.toggle('hidden', !isAdmin());
   $('infAddBtn').classList.toggle('hidden', !canInf());
   renderGrid(); loadMonth(); loadSide(); loadInfluencers(true);
-  if (S.user.role === 'dispatch') S.infFilter = 'dispatch';
+  S.infFilter = ({ dispatch: 'approved', brand_manager: 'dispatched' })[S.user.role] || 'new';
   showView(S.user.role === 'influencer_manager' || S.user.role === 'dispatch' ? 'influencers' : 'calendar');
   clearInterval(pollTimer);
   pollTimer = setInterval(() => { loadMonth(true); loadSide(true); loadInfluencers(true); }, 60000);
@@ -458,17 +461,20 @@ function renderAlerts() {
   } else if (S.user.role === 'dispatch') {
     const d = S.influencers.filter(toDispatch).length;
     if (d) html += `<div class="alert amber"><span>📦</span><span class="grow"><b>${d} influencer parcel${d > 1 ? 's' : ''}</b> waiting to be dispatched.</span>
-      <button class="btn sm" onclick="setInfFilter('dispatch'); showView('influencers')">View</button></div>`;
+      <button class="btn sm" onclick="setInfFilter('approved'); showView('influencers')">View</button></div>`;
   } else if (isBM()) {
+    const v = S.influencers.filter(i => stageOf(i) === 'dispatched').length;
+    if (v) html += `<div class="alert amber"><span>🎬</span><span class="grow"><b>${v} influencer video${v > 1 ? 's' : ''}</b> to add — products already dispatched.</span>
+      <button class="btn sm" onclick="setInfFilter('dispatched'); showView('influencers')">View</button></div>`;
     const post = unread.filter(x => x.type !== 'influencer');
     if (post.length) html += `<div class="alert red"><span>⚠️</span><span class="grow"><b>${post.length} post${post.length > 1 ? 's were' : ' was'} not done.</b> ${esc(post[0].message)}</span>
       <button class="btn sm" onclick="openNotifications()">View</button></div>`;
   }
   $('alerts').innerHTML = html;
-  const ib = $('infBadge'), k2 = isAdmin() ? S.influencers.filter(i => i.status === 'pending').length : S.user.role === 'dispatch' ? S.influencers.filter(toDispatch).length : 0;
+  const ib = $('infBadge'), k2 = isAdmin() ? S.influencers.filter(i => i.status === 'pending').length : S.user.role === 'dispatch' ? S.influencers.filter(toDispatch).length : isBM() ? S.influencers.filter(i => stageOf(i) === 'dispatched').length : 0;
   ib.textContent = k2; ib.classList.toggle('hidden', !k2);
 }
-function reviewInfluencers() { setInfFilter('pending'); showView('influencers'); }
+function reviewInfluencers() { setInfFilter('new'); showView('influencers'); }
 
 /* ---------------- modals ---------------- */
 function modal(id, title, body, small) {
@@ -673,8 +679,9 @@ function openNote(id) {
   const n = S.notes.find(x => x.id === id); if (!n) return;
   if (n.type !== 'influencer') return jumpTo(n.date);
   if (!n.read) api('markRead', { ids: [n.id] }, true).then(() => { n.read = true; renderAlerts(); });
-  closeModal(); setInfFilter('all'); showView('influencers');
+  closeModal(); showView('influencers');
   loadInfluencers(true).then(() => {
+    const it = S.influencers.find(x => x.id === n.postId); if (it) setInfFilter(stageOf(it));
     const el = document.querySelector(`[data-inf="${n.postId}"]`);
     if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); }
     else toast('That influencer was removed');
@@ -759,17 +766,17 @@ async function loadInfluencers(quiet) {
 const igLink = h => 'https://www.instagram.com/' + encodeURIComponent(h) + '/';
 function renderInfluencers() {
   const q = ($('infSearch').value || '').trim().toLowerCase().replace(/^@/, '');
-  const fOk = (i, f) => f === 'all' ? true : f === 'dispatch' ? toDispatch(i) : f === 'dispatched' ? i.dispatchStatus === 'dispatched' : i.status === f;
+  const fOk = (i, f) => stageOf(i) === f;
   const list = S.influencers.filter(i => fOk(i, S.infFilter) && (!q || i.name.toLowerCase().includes(q) || i.handle.includes(q)));
   document.querySelectorAll('#infFilters button').forEach(b => {
     const f = b.dataset.f, c = S.influencers.filter(i => fOk(i, f)).length;
-    b.classList.toggle('on', f === S.infFilter); b.textContent = ({ all: 'All', pending: 'Waiting for review', approved: 'Approved', rejected: 'Rejected', dispatch: 'To dispatch', dispatched: 'Dispatched' })[f] + ' (' + c + ')';
+    b.classList.toggle('on', f === S.infFilter); b.textContent = STAGE_LABEL[f] + ' (' + c + ')';
   });
   $('infCount').textContent = S.influencers.length ? '· ' + S.influencers.length : '';
   if (!S.influencers.length) {
     $('infGrid').innerHTML = `<div class="empty" style="grid-column:1/-1">No influencers yet.${canInf() ? ' Click <b>Add influencer</b> to add the first one.' : ''}</div>`; return;
   }
-  if (!list.length) { $('infGrid').innerHTML = '<div class="empty" style="grid-column:1/-1">No match.</div>'; return; }
+  if (!list.length) { $('infGrid').innerHTML = `<div class="empty" style="grid-column:1/-1">${q ? 'No match.' : 'Nothing in ' + STAGE_LABEL[S.infFilter] + '.'}</div>`; return; }
   $('infGrid').innerHTML = list.map(infCard).join('');
 }
 const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
@@ -791,19 +798,51 @@ function dispatchHtml(i) {
   if (i.dispatchStatus === 'dispatched') {
     return `<div class="pill posted" style="margin-top:4px">🚚 Dispatched${i.dispatchNote ? ' · ' + esc(i.dispatchNote) : ''}</div>
       <div class="meta">by ${esc(i.dispatchedBy)} · ${ago(i.dispatchedAt)}</div>
-      ${canDispatch() ? `<button class="btn sm ghost" style="align-self:flex-start" onclick="markDispatched('${i.id}', true)">Undo dispatch</button>` : ''}`;
+      ${canDispatch() && !i.videoLink ? `<button class="btn sm ghost" style="align-self:flex-start" onclick="markDispatched('${i.id}', true)">Undo dispatch</button>` : ''}
+      ${videoHtml(i)}`;
   }
   if (!canDispatch()) return `<div class="meta">📦 Waiting for dispatch</div>`;
   return `<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;padding-top:8px;border-top:1px solid var(--line)">
     <input class="input" id="dn-${i.id}" placeholder="Courier & tracking / AWB (optional)">
     <button class="btn green sm" style="align-self:flex-start" onclick="markDispatched('${i.id}')">🚚 Mark as dispatched</button></div>`;
 }
+function videoHtml(i) {
+  if (i.videoLink) {
+    return `<div style="margin-top:6px;padding-top:8px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px">
+      <b>🎬 Video</b><a class="btn sm" href="${esc(i.videoLink)}" target="_blank" rel="noopener" style="align-self:flex-start;text-decoration:none">Open video on Google Drive ↗</a>
+      <div class="meta">Added by ${esc(i.videoBy)} · ${ago(i.videoAt)}</div>
+      ${canVideo() ? `<button class="btn sm ghost" style="align-self:flex-start" onclick="editVideo('${i.id}')">Change link</button>` : ''}</div>`;
+  }
+  if (!canVideo()) return `<div class="meta">🎬 Waiting for the video</div>`;
+  return `<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line)">
+    <b>🎬 Video</b><input class="input" id="vl-${i.id}" placeholder="Paste the Google Drive link of the video">
+    <button class="btn primary sm" style="align-self:flex-start" onclick="saveVideo('${i.id}')">Save video link</button></div>`;
+}
+async function saveVideo(id, link) {
+  if (link === undefined) link = (($('vl-' + id) || {}).value || '').trim();
+  if (!/^https?:\/\/\S+$/.test(link)) { toast('Paste the Google Drive link first'); return; }
+  try {
+    const out = await api('saveVideo', { id, link });
+    const i = S.influencers.find(x => x.id === id); if (i) Object.assign(i, out.influencer);
+    toast('Video saved — moved to Video done'); setInfFilter('done'); renderAlerts();
+  } catch (e) { toast(e.message); }
+}
+function editVideo(id) {
+  const i = S.influencers.find(x => x.id === id); if (!i) return;
+  modal('vidModal', 'Change video link', `<div class="field"><label>Google Drive link</label><input class="input" id="vEdit" value="${esc(i.videoLink)}"></div>
+    <div class="actions"><button class="btn primary" id="vSave">Save</button><button class="btn ghost" id="vClear" style="color:var(--red)">Remove video</button></div>`, true);
+  $('vSave').onclick = () => { closeModal(); saveVideo(id, $('vEdit').value.trim()); };
+  $('vClear').onclick = async () => {
+    try { const out = await api('saveVideo', { id, link: '' }); Object.assign(i, out.influencer); closeModal(); setInfFilter('dispatched'); renderAlerts(); toast('Video removed'); }
+    catch (e) { toast(e.message); }
+  };
+}
 async function markDispatched(id, undo) {
   const note = ($('dn-' + id) || {}).value || '';
   try {
     const out = await api('markDispatched', { id, note, undo: !!undo });
     const i = S.influencers.find(x => x.id === id); if (i) Object.assign(i, out.influencer);
-    toast(undo ? 'Dispatch undone' : 'Marked as dispatched — influencer manager notified');
+    toast(undo ? 'Dispatch undone' : 'Marked as dispatched — moved to Product dispatched');
     renderInfluencers(); renderAlerts();
   } catch (e) { toast(e.message); }
 }
@@ -851,7 +890,7 @@ function infCard(i) {
   const mine = S.user.username === i.addedBy;
   const canEdit = isAdmin() || (canInf() && (mine || S.user.role === 'influencer_manager'));
   let review = '';
-  if (isAdmin()) {
+  if (isAdmin() && ['new', 'approved', 'rejected'].includes(stageOf(i))) {
     review = `<div class="checkbox">
       <b style="font-size:13px">${i.status === 'pending' ? 'Review this influencer' : 'Change review'}</b>
       <a class="btn sm" href="${igLink(i.handle)}" target="_blank" rel="noopener" style="justify-content:center;text-decoration:none">Open @${esc(i.handle)} on Instagram ↗</a>
