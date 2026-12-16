@@ -60,6 +60,21 @@
   .menu button:hover{background:var(--cream-2)}
 
   main{max-width:1240px;margin:0 auto;padding:20px}
+  .nav{display:flex;gap:4px;margin-left:18px}
+  .nav button{background:transparent;border:0;color:#cfc7bc;padding:8px 14px;border-radius:8px;font-weight:600}
+  .nav button:hover{color:#fff;background:rgba(255,255,255,.08)}
+  .nav button.on{color:#fff;background:rgba(255,255,255,.14)}
+  .inf-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .inf-head h2{margin:0;font-size:30px;flex:1}
+  .inf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+  .inf{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+  .inf .top{display:flex;align-items:center;gap:12px}
+  .avatar{width:44px;height:44px;border-radius:50%;background:var(--maroon);color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px;flex:none}
+  .inf .nm{font-weight:700;font-size:15px}
+  .inf a.ig{color:var(--maroon);font-weight:600;text-decoration:none;font-size:13px}
+  .inf a.ig:hover{text-decoration:underline}
+  .inf .notes{font-size:13px;color:#3d3a36;white-space:pre-wrap}
+  .count{font-size:13px;color:var(--muted);font-weight:500}
 
   /* alerts */
   .alert{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--radius);margin-bottom:14px;font-weight:500}
@@ -146,10 +161,12 @@
   @keyframes sp{to{transform:rotate(360deg)}}
   .loading{position:fixed;top:64px;right:20px;background:#fff;border-radius:20px;padding:6px 12px;box-shadow:var(--shadow);font-size:12px;display:flex;gap:8px;align-items:center;z-index:25}
 
+  @media (max-width:520px){ header.top .brand{display:none} .nav{margin-left:0} }
   @media (max-width:760px){
     main{padding:12px}
     header.top{padding:8px 12px}
-    header.top .brand{font-size:19px}
+    header.top .brand{font-size:16px;white-space:nowrap}
+    .nav{margin-left:6px}.nav button{padding:7px 9px;font-size:13px}
     .who{display:none}
     .cal-head h2{font-size:24px;min-width:0;flex:1}
     .legend{margin-left:0;width:100%}
@@ -193,6 +210,7 @@
 <section id="appScreen" class="hidden">
   <header class="top">
     <div class="brand">Rawayi<span class="x">×</span>Thumb Stop</div>
+    <nav class="nav"><button id="navCal" class="on" onclick="showView('calendar')">Calendar</button><button id="navInf" onclick="showView('influencers')">Influencers</button></nav>
     <div class="spacer"></div>
     <div class="who"><b id="whoName"></b><span id="whoRole"></span></div>
     <button class="iconbtn" id="bellBtn" title="Notifications" onclick="openNotifications()">
@@ -209,7 +227,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="calView">
     <div id="alerts"></div>
     <div class="cal-head">
       <button class="btn sm" onclick="shiftMonth(-1)" title="Previous month">‹</button>
@@ -227,6 +245,14 @@
       <div class="grid" id="grid"></div>
     </div>
   </main>
+  <main id="infView" class="hidden">
+    <div class="inf-head">
+      <h2 class="brand">Influencers <span class="count" id="infCount"></span></h2>
+      <input class="input" id="infSearch" placeholder="Search name or @handle" style="max-width:260px" oninput="renderInfluencers()">
+      <button class="btn primary" id="infAddBtn" onclick="editInfluencer()">＋ Add influencer</button>
+    </div>
+    <div class="inf-grid" id="infGrid"></div>
+  </main>
 </section>
 
 <div id="modalRoot"></div>
@@ -240,7 +266,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbz-P-2ZOuk4GaOMCCFbhLC4R7gUTpkU7GgoufJBVEHOQDCdeWadx48lyfmht8iLyAwnDQ/exec';
 
 const MAX_MB = 35;               // Apps Script upload limit (keep videos short)
-const ROLE_LABEL = { admin: 'Admin', brand_manager: 'Brand Manager' };
+const ROLE_LABEL = { admin: 'Admin', brand_manager: 'Brand Manager', influencer_manager: 'Influencer Manager' };
 const STATUS_LABEL = { pending: 'Waiting for check', posted: 'Posted', not_posted: 'Not posted' };
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
@@ -249,7 +275,7 @@ const S = {
   token: localStorage.getItem('ts_token') || '',
   user: JSON.parse(localStorage.getItem('ts_user') || 'null'),
   y: new Date().getFullYear(), m: new Date().getMonth(),
-  posts: [], notes: [], checks: [], openDate: null
+  posts: [], notes: [], checks: [], openDate: null, influencers: [], view: 'calendar'
 };
 
 /* ---------------- helpers ---------------- */
@@ -276,6 +302,8 @@ function toast(msg) {
 const thumbUrl = (id, w = 400) => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + w;
 const isAdmin = () => S.user && S.user.role === 'admin';
 const canAdd = () => S.user && (S.user.role === 'brand_manager' || S.user.role === 'admin');
+const canInf = () => S.user && (S.user.role === 'influencer_manager' || S.user.role === 'admin');
+const isBM = () => S.user && S.user.role === 'brand_manager';
 
 let busy = 0;
 async function api(action, data = {}, quiet) {
@@ -323,8 +351,10 @@ function startApp() {
   $('whoName').textContent = S.user.name || S.user.username;
   $('whoRole').textContent = ROLE_LABEL[S.user.role] || S.user.role;
   $('menuUsers').classList.toggle('hidden', !isAdmin());
-  $('bellBtn').classList.toggle('hidden', isAdmin());
-  renderGrid(); loadMonth(); loadSide();
+  $('bellBtn').classList.toggle('hidden', !isBM());
+  $('infAddBtn').classList.toggle('hidden', !canInf());
+  renderGrid(); loadMonth(); loadSide(); loadInfluencers(true);
+  showView(S.user.role === 'influencer_manager' ? 'influencers' : 'calendar');
   clearInterval(pollTimer);
   pollTimer = setInterval(() => { loadMonth(true); loadSide(true); }, 60000);
 }
@@ -342,7 +372,7 @@ async function loadMonth(quiet) {
 async function loadSide(quiet) {
   try {
     if (isAdmin()) { S.checks = (await api('pendingChecks', {}, quiet)).posts; }
-    else { S.notes = (await api('notifications', {}, quiet)).notifications; }
+    else if (isBM()) { S.notes = (await api('notifications', {}, quiet)).notifications; }
     renderAlerts();
   } catch (e) { if (!quiet) toast(e.message); }
 }
@@ -389,7 +419,7 @@ function renderAlerts() {
     const n = S.checks.length;
     if (n) html = `<div class="alert amber"><span>⏰</span><span class="grow"><b>${n} creative${n > 1 ? 's' : ''}</b> waiting for your posted / not-posted check (today and earlier).</span>
       <button class="btn sm" onclick="openChecks()">Review</button></div>`;
-  } else {
+  } else if (isBM()) {
     const unread = S.notes.filter(x => !x.read);
     const badge = $('bellBadge');
     badge.textContent = unread.length; badge.classList.toggle('hidden', !unread.length);
@@ -621,7 +651,7 @@ async function openUsers() {
         <div class="row2"><div class="field"><label>Name</label><input class="input" id="uName" required></div>
           <div class="field"><label>Username</label><input class="input" id="uUser" autocapitalize="none" required></div></div>
         <div class="row2"><div class="field"><label>Role</label><select class="input" id="uRole">
-            <option value="brand_manager">Brand Manager</option><option value="admin">Admin</option></select></div>
+            <option value="brand_manager">Brand Manager</option><option value="influencer_manager">Influencer Manager</option><option value="admin">Admin</option></select></div>
           <div class="field"><label>Password <span id="uPwHint" style="text-transform:none"></span></label><input class="input" id="uPw" type="text" autocomplete="new-password"></div></div>
         <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="uActive" checked> Active (can sign in)</label>
         <div class="err" id="uErr"></div>
@@ -659,6 +689,62 @@ function openChangePassword() {
     try { await api('changePassword', { oldPassword: $('pOld').value, newPassword: $('pNew').value }); toast('Password changed'); closeModal(); }
     catch (e) { $('pErr').textContent = e.message; }
   };
+}
+
+/* ---------------- influencers ---------------- */
+function showView(v) {
+  S.view = v;
+  $('calView').classList.toggle('hidden', v !== 'calendar');
+  $('infView').classList.toggle('hidden', v !== 'influencers');
+  $('navCal').classList.toggle('on', v === 'calendar');
+  $('navInf').classList.toggle('on', v === 'influencers');
+  if (v === 'influencers') loadInfluencers();
+}
+async function loadInfluencers(quiet) {
+  try { S.influencers = (await api('listInfluencers', {}, quiet)).influencers; renderInfluencers(); }
+  catch (e) { if (!quiet) toast(e.message); }
+}
+const igLink = h => 'https://www.instagram.com/' + encodeURIComponent(h) + '/';
+function renderInfluencers() {
+  const q = ($('infSearch').value || '').trim().toLowerCase().replace(/^@/, '');
+  const list = S.influencers.filter(i => !q || i.name.toLowerCase().includes(q) || i.handle.includes(q));
+  $('infCount').textContent = S.influencers.length ? '· ' + S.influencers.length : '';
+  if (!S.influencers.length) {
+    $('infGrid').innerHTML = `<div class="empty" style="grid-column:1/-1">No influencers yet.${canInf() ? ' Click <b>Add influencer</b> to add the first one.' : ''}</div>`; return;
+  }
+  if (!list.length) { $('infGrid').innerHTML = '<div class="empty" style="grid-column:1/-1">No match.</div>'; return; }
+  $('infGrid').innerHTML = list.map(i => `<div class="inf">
+    <div class="top"><div class="avatar">${esc((i.name || '?').trim().charAt(0).toUpperCase())}</div>
+      <div><div class="nm">${esc(i.name)}</div><a class="ig" href="${igLink(i.handle)}" target="_blank" rel="noopener">@${esc(i.handle)} ↗</a></div></div>
+    ${i.notes ? `<div class="notes">${esc(i.notes)}</div>` : ''}
+    <div class="meta">Added by ${esc(i.addedBy)} · ${ago(i.createdAt)}</div>
+    ${canInf() ? `<div class="actions"><button class="btn sm" onclick="editInfluencer('${i.id}')">Edit</button>
+      <button class="btn sm ghost" style="color:var(--red)" onclick="delInfluencer('${i.id}', this)">Delete</button></div>` : ''}
+  </div>`).join('');
+}
+function editInfluencer(id) {
+  const i = S.influencers.find(x => x.id === id) || { name: '', handle: '', notes: '' };
+  modal('infModal', id ? 'Edit influencer' : 'Add influencer', `
+    <div class="field"><label>Influencer name</label><input class="input" id="iName" maxlength="100" value="${esc(i.name)}" placeholder="e.g. Rakshit Singh"></div>
+    <div class="field"><label>Instagram profile</label><input class="input" id="iHandle" value="${i.handle ? '@' + esc(i.handle) : ''}" placeholder="https://www.instagram.com/username or @username"></div>
+    <div class="field"><label>Notes (optional)</label><textarea class="input" id="iNotes" placeholder="Followers, niche, rates, contact…">${esc(i.notes)}</textarea></div>
+    <div class="err" id="iErr"></div>
+    <button class="btn primary" id="iBtn">${id ? 'Save' : 'Add influencer'}</button>`, true);
+  $('iName').focus();
+  $('iBtn').onclick = async () => {
+    $('iErr').textContent = ''; $('iBtn').disabled = true;
+    try {
+      const out = await api('saveInfluencer', { id: id || '', name: $('iName').value.trim(), handle: $('iHandle').value.trim(), notes: $('iNotes').value.trim() });
+      if (id) Object.assign(i, out.influencer); else S.influencers.push(out.influencer);
+      S.influencers.sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
+      closeModal(); renderInfluencers(); toast(id ? 'Saved' : 'Influencer added');
+    } catch (e) { $('iErr').textContent = e.message; $('iBtn').disabled = false; }
+  };
+}
+async function delInfluencer(id, btn) {
+  if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Tap again to delete'; setTimeout(() => { btn.dataset.sure = ''; btn.textContent = 'Delete'; }, 3000); return; }
+  try { await api('deleteInfluencer', { id }); S.influencers = S.influencers.filter(x => x.id !== id); renderInfluencers(); toast('Deleted'); }
+  catch (e) { toast(e.message); }
 }
 
 /* ---------------- boot ---------------- */
