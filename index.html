@@ -307,7 +307,7 @@ const S = {
   token: localStorage.getItem('ts_token') || '',
   user: JSON.parse(localStorage.getItem('ts_user') || 'null'),
   y: new Date().getFullYear(), m: new Date().getMonth(),
-  posts: [], notes: [], checks: [], openDate: null, influencers: [], references: [], view: 'calendar', infFilter: 'new'
+  posts: [], notes: [], checks: [], openDate: null, influencers: [], references: [], folderFiles: [], refFolder: null, folderError: '', view: 'calendar', infFilter: 'new'
 };
 
 /* ---------------- helpers ---------------- */
@@ -795,7 +795,7 @@ function renderInfluencers() {
   document.querySelectorAll('#infFilters button').forEach(b => {
     const f = b.dataset.f;
     b.classList.toggle('on', f === S.infFilter);
-    b.textContent = f === 'refs' ? '🎞 Reference videos (' + S.references.length + ')' : STAGE_LABEL[f] + ' (' + S.influencers.filter(i => fOk(i, f)).length + ')';
+    b.textContent = f === 'refs' ? '🎞 Reference videos (' + (S.references.length + S.folderFiles.length) + ')' : STAGE_LABEL[f] + ' (' + S.influencers.filter(i => fOk(i, f)).length + ')';
   });
   if (onRefs) return renderReferences(q);
   $('infCount').textContent = S.influencers.length ? '· ' + S.influencers.length : '';
@@ -981,17 +981,70 @@ function setInfFilter(f) { S.infFilter = f; renderInfluencers(); }
 
 /* ---------------- reference videos ---------------- */
 async function loadReferences(quiet) {
-  try { S.references = (await api('listReferences', {}, quiet)).references; renderInfluencers(); }
+  try { const o = await api('listReferences', {}, quiet); S.references = o.references; S.folderFiles = o.folderFiles || []; S.refFolder = o.folder; S.folderError = o.folderError || ''; renderInfluencers(); }
   catch (e) { if (!quiet) toast(e.message); }
 }
 const driveId = u => { const m = String(u || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/); return m ? m[1] : ''; };
 function refShareLink(r) { return r.kind === 'file' ? 'https://drive.google.com/file/d/' + r.fileId + '/view' : r.link; }
+function folderBar() {
+  if (S.refFolder) {
+    return `<div class="alert" style="grid-column:1/-1;background:#eef5ee;border:1px solid #cfe5d3;color:var(--green);margin:0">
+      <span>📁</span><span class="grow">Synced from Drive folder <a href="${esc(S.refFolder.url)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${esc(S.refFolder.name)} ↗</a> — new videos added there show up here automatically.</span>
+      <button class="btn sm" onclick="loadReferences()">↻ Refresh</button>${isAdmin() ? `<button class="btn sm" onclick="linkFolder()">Change folder</button>` : ''}</div>`;
+  }
+  if (S.folderError) return `<div class="alert red" style="grid-column:1/-1;margin:0"><span>⚠️</span><span class="grow">${esc(S.folderError)}</span>${isAdmin() ? `<button class="btn sm" onclick="linkFolder()">Change folder</button>` : ''}</div>`;
+  return isAdmin() ? `<div class="alert amber" style="grid-column:1/-1;margin:0"><span>📁</span><span class="grow">Link a Google Drive folder and every video in it will show here automatically.</span>
+    <button class="btn sm" onclick="linkFolder()">Link Drive folder</button></div>` : '';
+}
+function linkFolder() {
+  modal('folderModal', 'Link Google Drive folder', `
+    <div class="field"><label>Drive folder link</label><input class="input" id="fLink" placeholder="https://drive.google.com/drive/folders/…" value="${S.refFolder ? esc(S.refFolder.url) : ''}"></div>
+    <div class="meta" style="margin-bottom:12px">The folder must be owned by, or shared with, the Google account that runs the app (rawayiofficial@gmail.com). Videos in sub-folders are included too.</div>
+    <div class="err" id="fErr"></div>
+    <div class="actions"><button class="btn primary" id="fBtn">Link folder</button>${S.refFolder ? '<button class="btn ghost" id="fOff" style="color:var(--red)">Unlink folder</button>' : ''}</div>`, true);
+  const go = async link => {
+    $('fErr').textContent = ''; $('fBtn').disabled = true;
+    try { await api('setRefFolder', { link }); closeModal(); toast(link ? 'Folder linked — loading videos…' : 'Folder unlinked'); loadReferences(); }
+    catch (e) { $('fErr').textContent = e.message; $('fBtn').disabled = false; }
+  };
+  $('fBtn').onclick = () => { const l = $('fLink').value.trim(); if (!l) { $('fErr').textContent = 'Paste the folder link'; return; } go(l); };
+  if ($('fOff')) $('fOff').onclick = () => go('');
+}
+function folderCard(f) {
+  const media = `<div class="media" style="min-height:0;border-radius:10px;overflow:hidden">${f.mimeType.startsWith('image')
+    ? `<img src="${thumbUrl(f.fileId, 800)}" style="max-height:300px">`
+    : `<iframe src="https://drive.google.com/file/d/${encodeURIComponent(f.fileId)}/preview" style="height:300px" allow="autoplay; fullscreen" allowfullscreen></iframe>`}</div>`;
+  return `<div class="inf">${media}
+    <div class="nm" style="word-break:break-word">${esc(f.name.replace(/\.[^.]+$/, ''))}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="deal">📁 ${esc(f.folderPath || S.refFolder.name)}</span></div>
+    ${f.note ? `<div class="notes">${esc(f.note)}</div><div class="meta">Note by ${esc(f.noteBy)} · ${ago(f.noteAt)}</div>` : ''}
+    <div class="meta">Added to Drive ${ago(f.createdAt)}</div>
+    <div class="actions"><button class="btn sm" onclick="copyFolderRef('${f.fileId}')">📋 Copy link to send</button>
+      ${canRef() ? `<button class="btn sm ghost" onclick="noteFolderRef('${f.fileId}')">${f.note ? 'Edit note' : '＋ Add note'}</button>` : ''}</div></div>`;
+}
+async function copyFolderRef(id) {
+  const f = S.folderFiles.find(x => x.fileId === id); if (!f) return;
+  copyText((f.note ? f.note + '\n' : '') + 'https://drive.google.com/file/d/' + f.fileId + '/view');
+}
+function noteFolderRef(id) {
+  const f = S.folderFiles.find(x => x.fileId === id); if (!f) return;
+  modal('noteModal', 'Note for this video', `<div class="meta" style="margin-bottom:10px">${esc(f.name)}</div>
+    <div class="field"><textarea class="input" id="nTxt" rows="4" placeholder="What the influencer should copy: hook, angles, music, length…">${esc(f.note)}</textarea></div>
+    <div class="err" id="nErr"></div><button class="btn primary" id="nBtn">Save note</button>`, true);
+  $('nBtn').onclick = async () => {
+    try { const o = await api('saveRefNote', { fileId: id, note: $('nTxt').value.trim() }); Object.assign(f, { note: o.note.note, noteBy: o.note.by, noteAt: o.note.at }); closeModal(); renderInfluencers(); toast('Note saved'); }
+    catch (e) { $('nErr').textContent = e.message; }
+  };
+}
 function renderReferences(q) {
   const list = S.references.filter(r => !q || (r.title + ' ' + r.note).toLowerCase().includes(q));
-  if (!list.length) {
-    $('infGrid').innerHTML = `<div class="empty" style="grid-column:1/-1">${q ? 'No match.' : 'No reference videos yet.' + (canRef() ? ' Click <b>Add reference</b> to add one.' : '')}</div>`; return;
+  const flist = S.folderFiles.filter(f => !q || (f.name + ' ' + f.note + ' ' + f.folderPath).toLowerCase().includes(q));
+  let html = folderBar();
+  if (!list.length && !flist.length) {
+    $('infGrid').innerHTML = html + `<div class="empty" style="grid-column:1/-1">${q ? 'No match.' : 'No reference videos yet.' + (canRef() ? ' Click <b>Add reference</b>, or link a Drive folder.' : '')}</div>`; return;
   }
-  $('infGrid').innerHTML = list.map(r => {
+  html += flist.map(folderCard).join('');
+  html += list.map(r => {
     const did = r.kind === 'file' ? r.fileId : driveId(r.link);
     const isAds = /facebook\.com\/ads\/library/i.test(r.link || '');
     const media = did ? `<div class="media" style="min-height:0;border-radius:10px;overflow:hidden"><iframe src="https://drive.google.com/file/d/${encodeURIComponent(did)}/preview" style="height:300px" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`
@@ -1006,6 +1059,7 @@ function renderReferences(q) {
         ${isAdmin() || mine ? `<button class="btn sm ghost" style="color:var(--red)" onclick="delReference('${r.id}', this)">Delete</button>` : ''}</div>
     </div>`;
   }).join('');
+  $('infGrid').innerHTML = html;
 }
 async function copyRef(id) {
   const r = S.references.find(x => x.id === id); if (!r) return;
